@@ -15,7 +15,20 @@
 │       │   │   ├── BrowserApp.kt      # Process-wide application initialization
 │       │   │   ├── browser/           # Address resolution, tab labels and HTML documents
 │       │   │   ├── downloads/         # Download models, file helpers, APKs and foreground service
-│       │   │   └── ui/MainActivity.kt # Main screen and Android/Cefrium event orchestration
+│       │   │   └── ui/                 # Activity lifecycle and feature operations
+│       │   │       ├── MainActivity.kt
+│       │   │       ├── BrowserEngineOperations.kt
+│       │   │       ├── BrowserRendererOperations.kt
+│       │   │       ├── BrowserLayoutOperations.kt
+│       │   │       ├── BrowserDesktopSiteOperations.kt
+│       │   │       ├── BrowserPermissionOperations.kt
+│       │   │       ├── BrowserWindowOperations.kt
+│       │   │       ├── DownloadStateOperations.kt
+│       │   │       ├── DownloadNotificationOperations.kt
+│       │   │       ├── DownloadUiOperations.kt
+│       │   │       ├── DownloadTransferOperations.kt
+│       │   │       ├── BrowserViewHelpers.kt
+│       │   │       └── BrowserConstants.kt
 │       │   └── res/                   # Android drawables, values and XML resources
 │       └── test/java/com/search/browser/
 │           ├── BrowserAppProcessTest.kt
@@ -33,9 +46,9 @@
 - `com.search.browser`: Android application bootstrap. Keep process-wide startup here; do not place feature logic in `BrowserApp`.
 - `com.search.browser.browser`: small, reusable browser-domain helpers such as address normalization, tab labels, and local HTML document checks.
 - `com.search.browser.downloads`: download data and pure helpers, archive handling, speed calculation, and the Android foreground service that retains active download work.
-- `com.search.browser.ui`: the Activity entry point and current screen/event coordinator. Keep new reusable domain logic out of this file; add it to the owning feature package and call it from the UI layer.
+- `com.search.browser.ui`: `MainActivity` owns the Android lifecycle and Activity state. Feature-specific operations are grouped into same-package `MainActivity` extension files for Chromium setup/renderer recovery, layout, desktop mode, permissions, windows, and download state/notifications/UI/transfers. The extensions deliberately keep the existing Activity as the lifecycle and state owner; their `internal` visibility is module-scoped, not a public app API. Shared UI constants and view helpers live in dedicated files. Keep reusable, platform-independent domain logic in `browser` or `downloads` rather than adding it to the Activity.
 
-The project intentionally remains a single Android application module. ABI flavors, generated `R`/`BuildConfig`, Android resources, and release workflows keep their standard Gradle/Android locations; a multi-module Gradle split is not required for this file-level organization.
+The Activity refactor is a behavior-preserving source split: it moves the existing operation bodies without changing their call order, Cefrium callbacks, download ownership, preferences, or intent contracts. Existing unit and emulator tests remain in place. The project intentionally remains a single Android application module. ABI flavors, generated `R`/`BuildConfig`, Android resources, and release workflows keep their standard Gradle/Android locations; a multi-module Gradle split is not required for this file-level organization.
 
 ## Adding or upgrading a feature
 
