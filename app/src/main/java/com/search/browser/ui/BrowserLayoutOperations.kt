@@ -87,7 +87,7 @@ internal fun MainActivity.buildLayout() {
         rendererErrorPanel = FrameLayout(this).apply {
             visibility = View.GONE
             setBackgroundColor(COLOR_APP_BACKGROUND)
-            val message = LinearLayout(this@MainActivity).apply {
+            val message = LinearLayout(this@buildLayout).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(dp(28), dp(24), dp(28), dp(24))
