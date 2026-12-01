@@ -542,4 +542,67 @@ internal fun MainActivity.attachBrowser(
                     record.name = name
                     record.url = item.getUrl().orEmpty()
                     record.mimeType = DownloadFileSupport.mimeTypeFor(name, mimeType)
-                    record.updatedAt = System.currentTimeMillis()
+                    record.updatedAt = System.currentTimeMillis()                    publishDownloadNotification(record)
+                    persistDownloads()
+                    if (showingDownloads) renderDownloads()
+                }
+                Log.i(TAG, "DOWNLOAD_REQUEST_ACCEPTED name=${if (window.incognito) "Private download" else name} id=$downloadId mimeType=${DownloadFileSupport.mimeTypeFor(name, mimeType)} target=${if (window.incognito) "<private>" else target.absolutePath}")
+                if (BuildConfig.DEBUG && name == BACKGROUND_DOWNLOAD_TEST_FILE) {
+                    Log.i(TAG, "DOWNLOAD_BACKGROUND_ALLOW_DELAYED id=$downloadId delayMs=$BACKGROUND_DOWNLOAD_TEST_DELAY_MS")
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        Log.i(TAG, "DOWNLOAD_BACKGROUND_ALLOWING id=$downloadId")
+                        callback.allow(target.absolutePath)
+                    }, BACKGROUND_DOWNLOAD_TEST_DELAY_MS)
+                } else {
+                    callback.allow(target.absolutePath)
+                }
+            }
+
+            override fun onDownloadUpdated(browser: CefriumBrowser, item: CefriumBrowser.DownloadItem) {
+                val path = item.getFullPath().orEmpty()
+                val downloadId = item.getId()
+                val pathName = path.takeIf { it.isNotBlank() }?.let { File(it).name }
+                    ?.removePrefix("$downloadId-")
+                val suggestedName = downloadSuggestedNames[downloadId]
+                    ?: item.getSuggestedName().orEmpty().ifBlank { pathName.orEmpty() }
+                val urlName = Uri.parse(item.getUrl().orEmpty()).lastPathSegment.orEmpty()
+                val mimeType = item.getMimeType().orEmpty()
+                val name = DownloadFileSupport.normalizedName(suggestedName, urlName, mimeType)
+                runOnUiThread {
+                    activeDownloadItems[downloadId] = item
+                    if (item.isComplete() || item.isCanceled() || item.isInterrupted()) {
+                        Log.i(
+                            TAG,
+                            "DOWNLOAD_ITEM_TERMINAL id=$downloadId name=${if (window.incognito) "<private>" else name} complete=${item.isComplete()} " +
+                                "canceled=${item.isCanceled()} interrupted=${item.isInterrupted()} " +
+                                "reason=${item.getInterruption()} path=${if (window.incognito) "<private>" else path}"
+                        )
+                    }
+                    updateDownloadRecord(
+                        downloadId = downloadId,
+                        name = name,
+                        path = path,
+                        percent = item.getPercentComplete().coerceIn(0, 100),
+                        complete = item.isComplete(),
+                        canceled = item.isCanceled(),
+                        mimeType = mimeType
+                    )
+                    maybeStopDownloadKeepAliveService()
+                }
+            }
+        })
+        Log.i(TAG, "DOWNLOAD_HANDLER_REGISTERED")
+
+        if (loadInitialUrl && existingBrowser == null) {
+            if (!incognito && savedState != null && initialUrl == lastSuccessfulUrl) {
+                instance.restoreState(savedState)
+            } else {
+                instance.loadUrl(initialUrl)
+            }
+        }
+        Log.i(
+            TAG,
+            "CEF_BROWSER_CREATED url=${if (incognito) "<private>" else initialUrl} incognito=$incognito activeRenderers=" +
+                CefriumBrowser.activeRenderProcessCount()
+        )
+    }
