@@ -542,4 +542,4 @@ internal fun MainActivity.attachBrowser(
                     record.name = name
                     record.url = item.getUrl().orEmpty()
                     record.mimeType = DownloadFileSupport.mimeTypeFor(name, mimeType)
-                    record.updatedAt = System¢ëiºÛkºwµç_ºYhºÚn¶Æ¯yÛhşiíıø¥zÏÜ¢jh²*?¢ëiºßÛjÈm¢WlµÚ.¶ÜmFéÜjßæßßŠW¬ıÊ&¦‹"£ú.¶›­ı¶¬†Ú%vË]¢ëmÆÛh¾'°¶ŸºYhºÚn¶Šî±è^iÙõÓOæßßŠW¬ıÊ&¦‹"£ú.¶›­ı¶¬†Ú%vË]¢ëmÆßíj)g×M?š{~)^³÷(šš,ŠèºÚn·öÚ²h•Û-v‹­·m¢øÂ–«¶ÊŠ
+                    record.updatedAt = System.currentTimeMillis()
