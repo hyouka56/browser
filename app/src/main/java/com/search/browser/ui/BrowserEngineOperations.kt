@@ -514,23 +514,34 @@ internal fun MainActivity.attachBrowser(
                     record.url = item.getUrl().orEmpty()
                     record.mimeType = DownloadFileSupport.mimeTypeFor(systemName, mimeType)
                     record.updatedAt = System.currentTimeMillis()
-                    val systemId = enqueueSystemDownload(record)
-                    if (systemId == null) {
-                        Log.e(TAG, "SYSTEM_DOWNLOAD_ENQUEUE_FAILED id=" + downloadId)
-                        callback.cancel()
-                        runOnUiThread {
-                            Toast.makeText(this@attachBrowser, "Android Download Manager is unavailable or rejected this download", Toast.LENGTH_LONG).show()
+                    // Use cookies from the same Chromium profile that owns this page.
+                    // android.webkit.CookieManager is a separate WebView store and does
+                    // not contain Cefrium's session cookies.
+                    instance.getProfile().getCookieManager().getCookie(record.url) { cookieHeader ->
+                        val systemId = enqueueSystemDownload(record, cookieHeader)
+                        if (systemId == null) {
+                            Log.e(TAG, "SYSTEM_DOWNLOAD_ENQUEUE_FAILED id=" + downloadId)
+                            callback.cancel()
+                            Toast.makeText(
+                                this@attachBrowser,
+                                "Android Download Manager is unavailable or rejected this download",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            return@getCookie
                         }
-                        return
+                        record.systemDownloadId = systemId
+                        record.path = ""
+                        downloadRecords[downloadId] = record
+                        activeDownloadItems.remove(downloadId)
+                        persistDownloads()
+                        if (showingDownloads) renderDownloads()
+                        Log.i(
+                            TAG,
+                            "SYSTEM_DOWNLOAD_ENQUEUED browserId=" + downloadId +
+                                " systemId=" + systemId + " name=" + name
+                        )
+                        callback.cancel()
                     }
-                    record.systemDownloadId = systemId
-                    record.path = ""
-                    downloadRecords[downloadId] = record
-                    activeDownloadItems.remove(downloadId)
-                    persistDownloads()
-                    runOnUiThread { if (showingDownloads) renderDownloads() }
-                    Log.i(TAG, "SYSTEM_DOWNLOAD_ENQUEUED browserId=" + downloadId + " systemId=" + systemId + " name=" + name)
-                    callback.cancel()
                     return
                 }
 
