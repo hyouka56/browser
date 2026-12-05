@@ -59,6 +59,22 @@ class DownloadKeepAliveService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        val stopAfterStart = synchronized(stateLock) {
+            foregroundStarted = true
+            if (stopRequested) {
+                stopRequested = false
+                foregroundStarted = false
+                true
+            } else {
+                false
+            }
+        }
+        if (stopAfterStart) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            Log.i(TAG, "DOWNLOAD_KEEP_ALIVE_START_CANCELLED")
+            return START_NOT_STICKY
+        }
         Log.i(TAG, "DOWNLOAD_KEEP_ALIVE_SERVICE_STARTED name=$name")
         return START_NOT_STICKY
     }
@@ -77,7 +93,11 @@ class DownloadKeepAliveService : Service() {
     }
 
     override fun onDestroy() {
-        running = false
+        synchronized(stateLock) {
+            running = false
+            foregroundStarted = false
+            stopRequested = false
+        }
         retainedBrowser = null
         retainedActivity = null
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -108,8 +128,16 @@ class DownloadKeepAliveService : Service() {
         private const val EXTRA_DOWNLOAD_NAME = "com.search.browser.DOWNLOAD_NAME"
         private const val EXTRA_SHOW_DOWNLOADS = "com.search.browser.SHOW_DOWNLOADS"
 
+        private val stateLock = Any()
+
         @Volatile
         private var running = false
+
+        @Volatile
+        private var foregroundStarted = false
+
+        @Volatile
+        private var stopRequested = false
 
         // A browser's download callback is owned by its Activity. Keep both
         // strongly reachable while the foreground service protects the transfer.
@@ -138,12 +166,22 @@ class DownloadKeepAliveService : Service() {
             val intent = Intent(context, DownloadKeepAliveService::class.java).apply {
                 putExtra(EXTRA_DOWNLOAD_NAME, name)
             }
-            ContextCompat.startForegroundService(context, intent)
+            synchronized(stateLock) {
+                stopRequested = false
+                ContextCompat.startForegroundService(context, intent)
+            }
             return true
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, DownloadKeepAliveService::class.java))
+            synchronized(stateLock) {
+                if (!foregroundStarted) {
+                    stopRequested = true
+                    Log.i(TAG, "DOWNLOAD_KEEP_ALIVE_STOP_DEFERRED_UNTIL_FOREGROUND")
+                    return
+                }
+                context.stopService(Intent(context, DownloadKeepAliveService::class.java))
+            }
         }
     }
 }

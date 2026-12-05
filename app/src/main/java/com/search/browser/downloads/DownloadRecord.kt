@@ -19,6 +19,7 @@ data class DownloadRecord(
     var mimeType: String = "application/octet-stream",
     var saveFailed: Boolean = false,
     var privateMode: Boolean = false,
+    var systemDownloadId: Long? = null,
     @Transient var liveItem: CefriumBrowser.DownloadItem? = null
 ) {
     fun isSelectableForDeletion(isSavingToPublicDownloads: Boolean): Boolean =

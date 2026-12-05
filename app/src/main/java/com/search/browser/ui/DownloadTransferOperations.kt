@@ -19,6 +19,10 @@ internal fun MainActivity.findLiveDownload(record: DownloadRecord): CefriumBrows
         activeDownloadItems[record.id] ?: record.liveItem
 
 internal fun MainActivity.pauseDownload(record: DownloadRecord) {
+        if (record.systemDownloadId != null) {
+            Toast.makeText(this, "Pause is managed by Android Download Manager and is unavailable in Browser", Toast.LENGTH_SHORT).show()
+            return
+        }
         val item = findLiveDownload(record)
         if (item == null || record.complete || record.canceled || record.interrupted) {
             Toast.makeText(this, "This download can no longer be paused", Toast.LENGTH_SHORT).show()
@@ -42,6 +46,10 @@ internal fun MainActivity.pauseDownload(record: DownloadRecord) {
     }
 
 internal fun MainActivity.resumeDownload(record: DownloadRecord) {
+        if (record.systemDownloadId != null) {
+            Toast.makeText(this, "Resume is managed by Android Download Manager and is unavailable in Browser", Toast.LENGTH_SHORT).show()
+            return
+        }
         val item = findLiveDownload(record)
         if (item == null || !record.paused || record.complete || record.canceled || record.interrupted) {
             Toast.makeText(this, "This download cannot be resumed", Toast.LENGTH_SHORT).show()
@@ -64,6 +72,26 @@ internal fun MainActivity.resumeDownload(record: DownloadRecord) {
     }
 
 internal fun MainActivity.cancelDownload(record: DownloadRecord) {
+        record.systemDownloadId?.let { systemId ->
+            val removed = runCatching {
+                getSystemService(android.app.DownloadManager::class.java)?.remove(systemId) ?: 0
+            }.getOrDefault(0)
+            if (removed > 0) {
+                record.canceled = true
+                record.paused = false
+                record.interrupted = false
+                record.complete = false
+                record.percent = 0
+                record.systemDownloadId = null
+                record.updatedAt = System.currentTimeMillis()
+                persistDownloads()
+                if (showingDownloads) renderDownloads()
+                Toast.makeText(this, "Download canceled", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Android Download Manager could not cancel this download", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         val item = findLiveDownload(record)
         if (item == null || record.complete || record.canceled || record.interrupted) {
             Toast.makeText(this, "This download can no longer be canceled", Toast.LENGTH_SHORT).show()
@@ -158,6 +186,7 @@ internal fun MainActivity.persistDownloads() {
                 put("canceled", record.canceled)
                 put("interrupted", record.interrupted)
                 put("saveFailed", record.saveFailed)
+                put("systemDownloadId", record.systemDownloadId ?: -1L)
                 put("updated", record.updatedAt)
             })
         }
@@ -171,6 +200,7 @@ internal fun MainActivity.restoreSavedDownloads() {
             for (index in 0 until array.length()) {
                 val item = array.getJSONObject(index)
                 val complete = item.optBoolean("complete")
+                val systemDownloadId = item.optLong("systemDownloadId", -1L).takeIf { it >= 0L }
                 val record = DownloadRecord(
                     id = item.optInt("id"),
                     name = item.optString("name", "Download"),
@@ -183,10 +213,12 @@ internal fun MainActivity.restoreSavedDownloads() {
                     complete = complete,
                     paused = false,
                     canceled = item.optBoolean("canceled"),
-                    interrupted = item.optBoolean("interrupted") || (!complete && !DownloadKeepAliveService.isRunning),
+                    interrupted = item.optBoolean("interrupted") ||
+                (!complete && systemDownloadId == null && !DownloadKeepAliveService.isRunning),
                     updatedAt = item.optLong("updated"),
                     saveFailed = item.optBoolean("saveFailed"),
-                    mimeType = item.optString("mime", "application/octet-stream")
+                    mimeType = item.optString("mime", "application/octet-stream"),
+                    systemDownloadId = systemDownloadId
                 )
                 downloadRecords[record.id] = record
             }

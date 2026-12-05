@@ -23,6 +23,7 @@ internal fun MainActivity.toggleDownloads() {
 
 internal fun MainActivity.showDownloadsPanel() {
         showingDownloads = true
+        syncSystemDownloadRecords()
         downloadsPanel.visibility = View.VISIBLE
         downloadsSwipeRefresh.visibility = View.VISIBLE
         searchField.clearFocus()
