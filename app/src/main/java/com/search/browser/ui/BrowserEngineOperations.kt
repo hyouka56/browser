@@ -1,6 +1,7 @@
 package com.search.browser.ui
 
 import com.search.browser.BuildConfig
+import com.search.browser.downloads.DownloadRecord
 import com.search.browser.downloads.DownloadFileSupport
 import android.graphics.Color
 import android.net.Uri
@@ -485,6 +486,40 @@ internal fun MainActivity.attachBrowser(
                 val name = DownloadFileSupport.normalizedName(suggestedName, urlName, mimeType)
                 val downloadId = item.getId()
 
+                // Public downloads are owned by Android DownloadProvider.
+                // Incognito downloads remain in Browser's private staging area.
+                if (!window.incognito) {
+                    val record = downloadRecords[downloadId] ?: DownloadRecord(
+                        id = downloadId, name = name, url = item.getUrl().orEmpty(), path = "",
+                        totalBytes = 0L, receivedBytes = 0L, speedBytesPerSecond = 0L, percent = 0,
+                        complete = false, paused = false, canceled = false, interrupted = false,
+                        updatedAt = System.currentTimeMillis(),
+                        mimeType = DownloadFileSupport.mimeTypeFor(name, mimeType)
+                    )
+                    record.name = name
+                    record.url = item.getUrl().orEmpty()
+                    record.mimeType = DownloadFileSupport.mimeTypeFor(name, mimeType)
+                    record.updatedAt = System.currentTimeMillis()
+                    val systemId = enqueueSystemDownload(record)
+                    if (systemId == null) {
+                        Log.e(TAG, "SYSTEM_DOWNLOAD_ENQUEUE_FAILED id=" + downloadId)
+                        callback.cancel()
+                        runOnUiThread {
+                            Toast.makeText(this@attachBrowser, "Android Download Manager is unavailable or rejected this download", Toast.LENGTH_LONG).show()
+                        }
+                        return
+                    }
+                    record.systemDownloadId = systemId
+                    record.path = ""
+                    downloadRecords[downloadId] = record
+                    activeDownloadItems.remove(downloadId)
+                    persistDownloads()
+                    runOnUiThread { if (showingDownloads) renderDownloads() }
+                    Log.i(TAG, "SYSTEM_DOWNLOAD_ENQUEUED browserId=" + downloadId + " systemId=" + systemId + " name=" + name)
+                    callback.cancel()
+                    return
+                }
+
                 val otherBrowserDownload = activeDownloadItems.entries.firstOrNull { (activeId, activeItem) ->
                     activeId != downloadId &&
                         downloadBrowserOwners[activeId] !== instance &&
@@ -570,8 +605,12 @@ internal fun MainActivity.attachBrowser(
                 val mimeType = item.getMimeType().orEmpty()
                 val name = DownloadFileSupport.normalizedName(suggestedName, urlName, mimeType)
                 runOnUiThread {
-                    activeDownloadItems[downloadId] = item
-                    if (item.isComplete() || item.isCanceled() || item.isInterrupted()) {
+                    downloadRecords[downloadId]?.takeIf { it.systemDownloadId != null }?.let { systemRecord ->
+                            syncSystemDownloadRecords()
+                            return@runOnUiThread
+                        }
+                        activeDownloadItems[downloadId] = item
+                        if (item.isComplete() || item.isCanceled() || item.isInterrupted()) {
                         Log.i(
                             TAG,
                             "DOWNLOAD_ITEM_TERMINAL id=$downloadId name=${if (window.incognito) "<private>" else name} complete=${item.isComplete()} " +
