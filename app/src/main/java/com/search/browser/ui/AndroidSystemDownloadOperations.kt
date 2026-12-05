@@ -4,12 +4,11 @@ import android.app.DownloadManager
 import android.net.Uri
 import android.os.Environment
 import android.util.Log
-import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.widget.Toast
 import com.search.browser.downloads.DownloadRecord
 
-internal fun MainActivity.enqueueSystemDownload(record: DownloadRecord): Long? = runCatching {
+internal fun MainActivity.enqueueSystemDownload(record: DownloadRecord, cookieHeader: String?): Long? = runCatching {
     val manager = getSystemService(DownloadManager::class.java)
         ?: throw IllegalStateException("Android DownloadManager service is unavailable")
     val uri = Uri.parse(record.url)
@@ -22,7 +21,7 @@ internal fun MainActivity.enqueueSystemDownload(record: DownloadRecord): Long? =
         .setAllowedOverMetered(true)
         .setAllowedOverRoaming(false)
         .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, record.name)
-    CookieManager.getInstance().getCookie(record.url)?.takeIf { it.isNotBlank() }?.let {
+    cookieHeader?.takeIf { it.isNotBlank() }?.let {
         request.addRequestHeader("Cookie", it)
     }
     request.addRequestHeader("User-Agent", WebSettings.getDefaultUserAgent(this))
