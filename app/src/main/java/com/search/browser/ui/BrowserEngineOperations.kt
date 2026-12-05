@@ -3,6 +3,7 @@ package com.search.browser.ui
 import com.search.browser.BuildConfig
 import com.search.browser.downloads.DownloadRecord
 import com.search.browser.downloads.DownloadFileSupport
+import com.search.browser.downloads.DownloadUrlPolicy
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -486,9 +487,9 @@ internal fun MainActivity.attachBrowser(
                 val name = DownloadFileSupport.normalizedName(suggestedName, urlName, mimeType)
                 val downloadId = item.getId()
 
-                // Public downloads are owned by Android DownloadProvider.
-                // Incognito downloads remain in Browser's private staging area.
-                if (!window.incognito) {
+                // Android DownloadManager only accepts HTTP(S). Keep data:, blob:, and other
+                // non-HTTP(S) downloads on Browser's existing staging path.
+                if (!window.incognito && DownloadUrlPolicy.usesAndroidDownloadManager(item.getUrl().orEmpty())) {
                     val record = downloadRecords[downloadId] ?: DownloadRecord(
                         id = downloadId, name = name, url = item.getUrl().orEmpty(), path = "",
                         totalBytes = 0L, receivedBytes = 0L, speedBytesPerSecond = 0L, percent = 0,
