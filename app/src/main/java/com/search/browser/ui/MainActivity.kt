@@ -78,6 +78,7 @@ class MainActivity : AppCompatActivity() {
     internal val preferences by lazy { getSharedPreferences(PREFERENCES, MODE_PRIVATE) }
     internal val systemDownloadRefreshHandler = Handler(Looper.getMainLooper())
     internal val downloadRecords = LinkedHashMap<Int, DownloadRecord>()
+    internal val pendingSystemDownloadIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     internal val activeDownloadItems = LinkedHashMap<Int, CefriumBrowser.DownloadItem>()
     internal val downloadSuggestedNames = LinkedHashMap<Int, String>()
     internal val downloadStagingFiles = LinkedHashMap<Int, File>()

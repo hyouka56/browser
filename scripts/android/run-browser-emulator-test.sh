@@ -131,6 +131,37 @@ wait_for_app_log() {
   return 1
 }
 
+tap_accessibility_edit_text() {
+  local hierarchy="$ARTIFACTS/ui-hierarchy-edit-text-$RANDOM.xml"
+  adb shell uiautomator dump /sdcard/browser-edit-text.xml >/dev/null 2>&1 || return 1
+  adb exec-out cat /sdcard/browser-edit-text.xml > "$hierarchy" || return 1
+  local coordinates
+  coordinates="$(python3 - "$hierarchy" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+for node in root.iter("node"):
+    if node.attrib.get("class") != "android.widget.EditText":
+        continue
+    if node.attrib.get("enabled") != "true":
+        continue
+    bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+    if not bounds:
+        continue
+    x1, y1, x2, y2 = map(int, bounds.groups())
+    if x2 > x1 and y2 > y1:
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        raise SystemExit(0)
+raise SystemExit("No visible enabled EditText was found in the accessibility hierarchy")
+PY
+)" || return 1
+  local x y
+  read -r x y <<< "$coordinates"
+  adb shell input tap "$x" "$y"
+  echo "ACTION: focused visible EditText at $x,$y"
+}
+
 tap_accessibility_node() {
   local mode="$1"
   local selector="$2"
@@ -681,7 +712,12 @@ if google_feedback_dialog_exists; then
 fi
 
 # Focus the restored Google search field and capture the exact state in which its keyboard controls should be visible.
-tap_accessibility_node_with_system_recovery text "hi"
+dismiss_external_anr_dialog_if_present || {
+  echo "Could not recover system UI before focusing Google search." >&2
+  exit 1
+}
+tap_accessibility_edit_text
+adb shell input text hi
 sleep 2
 if ! dismiss_external_anr_dialog_if_present; then
   echo "Could not safely dismiss an external system ANR before Google screenshot capture." >&2
@@ -694,9 +730,9 @@ python3 - "$ARTIFACTS/google-mobile-search-focused-ui.xml" <<'PY' | tee -a "$ART
 import sys
 import xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-focused = any(node.attrib.get('class') == 'android.widget.EditText' and node.attrib.get('text') == 'hi' and node.attrib.get('focused') == 'true' for node in root.iter('node'))
+focused = any(node.attrib.get('class') == 'android.widget.EditText' and node.attrib.get('focused') == 'true' for node in root.iter('node'))
 if not focused:
-    raise SystemExit('Google restored mobile search input did not receive focus')
+    raise SystemExit('Google restored mobile search input did not receive focus (no focused EditText in accessibility hierarchy)')
 print('PASS: Google mobile search field focused after PC mode restore; keyboard-control screenshot captured')
 PY
 

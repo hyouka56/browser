@@ -3,6 +3,7 @@ package com.search.browser.ui
 import com.search.browser.BuildConfig
 import com.search.browser.downloads.DownloadRecord
 import com.search.browser.downloads.DownloadFileSupport
+import com.search.browser.downloads.DownloadHandoffPolicy
 import com.search.browser.downloads.DownloadUrlPolicy
 import android.graphics.Color
 import android.net.Uri
@@ -514,12 +515,16 @@ internal fun MainActivity.attachBrowser(
                     record.url = item.getUrl().orEmpty()
                     record.mimeType = DownloadFileSupport.mimeTypeFor(systemName, mimeType)
                     record.updatedAt = System.currentTimeMillis()
+                    // Chromium's callback is canceled after handing the request to Android.
+                    // Ignore its terminal update while the asynchronous cookie/enqueue handoff is pending.
+                    pendingSystemDownloadIds.add(downloadId)
                     // Use cookies from the same Chromium profile that owns this page.
                     // android.webkit.CookieManager is a separate WebView store and does
                     // not contain Cefrium's session cookies.
                     instance.getProfile().getCookieManager().getCookie(record.url) { cookieHeader ->
                         val systemId = enqueueSystemDownload(record, cookieHeader)
                         if (systemId == null) {
+                            pendingSystemDownloadIds.remove(downloadId)
                             Log.e(TAG, "SYSTEM_DOWNLOAD_ENQUEUE_FAILED id=" + downloadId)
                             callback.cancel()
                             Toast.makeText(
@@ -532,6 +537,7 @@ internal fun MainActivity.attachBrowser(
                         record.systemDownloadId = systemId
                         record.path = ""
                         downloadRecords[downloadId] = record
+                        pendingSystemDownloadIds.remove(downloadId)
                         activeDownloadItems.remove(downloadId)
                         persistDownloads()
                         if (showingDownloads) renderDownloads()
@@ -630,6 +636,12 @@ internal fun MainActivity.attachBrowser(
                 val mimeType = item.getMimeType().orEmpty()
                 val name = DownloadFileSupport.normalizedName(suggestedName, urlName, mimeType)
                 runOnUiThread {
+                    if (DownloadHandoffPolicy.shouldIgnoreBrowserUpdate(
+                            pendingSystemDownloadIds.contains(downloadId),
+                            downloadRecords[downloadId]?.systemDownloadId
+                        )) {
+                        return@runOnUiThread
+                    }
                     downloadRecords[downloadId]?.takeIf { it.systemDownloadId != null }?.let { systemRecord ->
                             syncSystemDownloadRecords()
                             return@runOnUiThread
