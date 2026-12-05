@@ -490,16 +490,29 @@ internal fun MainActivity.attachBrowser(
                 // Android DownloadManager only accepts HTTP(S). Keep data:, blob:, and other
                 // non-HTTP(S) downloads on Browser's existing staging path.
                 if (!window.incognito && DownloadUrlPolicy.usesAndroidDownloadManager(item.getUrl().orEmpty())) {
-                    val record = downloadRecords[downloadId] ?: DownloadRecord(
-                        id = downloadId, name = name, url = item.getUrl().orEmpty(), path = "",
+                    val existingRecord = downloadRecords[downloadId]
+                    if (existingRecord?.systemDownloadId != null) {
+                        Log.i(
+                            TAG,
+                            "SYSTEM_DOWNLOAD_DUPLICATE_CALLBACK_IGNORED browserId=$downloadId systemId=${existingRecord.systemDownloadId}"
+                        )
+                        callback.cancel()
+                        return
+                    }
+                    val systemName = DownloadFileSupport.uniqueName(
+                        name,
+                        downloadRecords.values.filter { it.id != downloadId }.map { it.name }
+                    )
+                    val record = existingRecord ?: DownloadRecord(
+                        id = downloadId, name = systemName, url = item.getUrl().orEmpty(), path = "",
                         totalBytes = 0L, receivedBytes = 0L, speedBytesPerSecond = 0L, percent = 0,
                         complete = false, paused = false, canceled = false, interrupted = false,
                         updatedAt = System.currentTimeMillis(),
                         mimeType = DownloadFileSupport.mimeTypeFor(name, mimeType)
                     )
-                    record.name = name
+                    record.name = systemName
                     record.url = item.getUrl().orEmpty()
-                    record.mimeType = DownloadFileSupport.mimeTypeFor(name, mimeType)
+                    record.mimeType = DownloadFileSupport.mimeTypeFor(systemName, mimeType)
                     record.updatedAt = System.currentTimeMillis()
                     val systemId = enqueueSystemDownload(record)
                     if (systemId == null) {
