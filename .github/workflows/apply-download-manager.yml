@@ -16,8 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: \${{ inputs.target_branch }}
-          token: \${{ secrets.GITHUB_TOKEN }}
+          ref: ${{ inputs.target_branch }}
+          token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -287,7 +287,7 @@ jobs:
       - name: Commit verified source changes to feature branch
         shell: bash
         env:
-          TARGET_BRANCH: \${{ inputs.target_branch }}
+          TARGET_BRANCH: ${{ inputs.target_branch }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
