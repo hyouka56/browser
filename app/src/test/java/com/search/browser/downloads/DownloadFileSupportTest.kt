@@ -13,6 +13,24 @@ class DownloadFileSupportTest {
     }
 
     @Test
+    fun choosesUnusedFilenameWhenDownloadNameAlreadyExists() {
+        assertEquals(
+            "installer (2).apk",
+            DownloadFileSupport.uniqueName(
+                "installer.apk",
+                listOf("installer.apk", "installer (1).apk")
+            )
+        )
+        assertEquals("report (1).pdf", DownloadFileSupport.uniqueName("report.pdf", listOf("report.pdf")))
+        assertEquals("download (1)", DownloadFileSupport.uniqueName("download", listOf("download")))
+    }
+
+    @Test
+    fun filenameCollisionCheckIsCaseInsensitive() {
+        assertEquals("Installer (1).apk", DownloadFileSupport.uniqueName("Installer.apk", listOf("installer.APK")))
+    }
+
+    @Test
     fun derivesMissingExtensionFromMimeType() {
         assertEquals("installer.apk", DownloadFileSupport.normalizedName("installer", null, "application/vnd.android.package-archive"))
         assertEquals("document.pdf", DownloadFileSupport.normalizedName("document", null, "application/pdf"))

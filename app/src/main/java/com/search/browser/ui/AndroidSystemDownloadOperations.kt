@@ -44,10 +44,9 @@ internal fun MainActivity.syncSystemDownloadRecords() {
         }.getOrNull() ?: return@forEach
         cursor.use { result ->
             if (!result.moveToFirst()) {
-                if (!record.complete && !record.canceled) {
-                    record.interrupted = true
-                    changed = true
-                }
+                // A missing query row is not a DownloadManager failure status. Keep the
+                // current state until an explicit STATUS_FAILED result is observed.
+                Log.w(TAG, "SYSTEM_DOWNLOAD_QUERY_EMPTY id=$systemId")
                 return@use
             }
             val status = result.getInt(result.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))

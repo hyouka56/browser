@@ -21,6 +21,20 @@ internal object DownloadFileSupport {
         return if (extension == null) baseName else "$baseName.$extension"
     }
 
+    fun uniqueName(name: String, existingNames: Collection<String>): String {
+        val usedNames = existingNames.map { it.lowercase(java.util.Locale.ROOT) }.toHashSet()
+        if (name.lowercase(java.util.Locale.ROOT) !in usedNames) return name
+
+        val extensionStart = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+        val baseName = name.substring(0, extensionStart)
+        val extension = name.substring(extensionStart)
+        var suffix = 1
+        while ("$baseName ($suffix)$extension".lowercase(java.util.Locale.ROOT) in usedNames) {
+            suffix++
+        }
+        return "$baseName ($suffix)$extension"
+    }
+
     fun isApk(name: String, mimeType: String?): Boolean =
         name.endsWith(".apk", ignoreCase = true) ||
             normalizeMimeType(mimeType).equals(APK_MIME_TYPE, ignoreCase = true)
