@@ -1283,4 +1283,230 @@ def visible_content_ratio(path: Path) -> float:
         elif kind == b"IEND":
             break
     if bit_depth != 8 or color_type not in (2, 6) or interlace != 0:
-        raise ValueError(f"Unsuppo
+        raise ValueError(f"Unsupported PNG: depth={bit_depth}, type={color_type}, interlace={interlace}")
+    channels = 3 if color_type == 2 else 4
+    stride = width * channels
+    raw = zlib.decompress(compressed)
+    rows = []
+    offset = 0
+    previous = bytearray(stride)
+    for _ in range(height):
+        filt = raw[offset]
+        scan = bytearray(raw[offset+1:offset+1+stride])
+        offset += stride + 1
+        for i in range(stride):
+            left = scan[i-channels] if i >= channels else 0
+            up = previous[i]
+            upper_left = previous[i-channels] if i >= channels else 0
+            if filt == 1:
+                scan[i] = (scan[i] + left) & 255
+            elif filt == 2:
+                scan[i] = (scan[i] + up) & 255
+            elif filt == 3:
+                scan[i] = (scan[i] + ((left + up)//2)) & 255
+            elif filt == 4:
+                p = left + up - upper_left
+                pa, pb, pc = abs(p-left), abs(p-up), abs(p-upper_left)
+                predictor = left if pa <= pb and pa <= pc else (up if pb <= pc else upper_left)
+                scan[i] = (scan[i] + predictor) & 255
+            elif filt != 0:
+                raise ValueError(f"Unknown PNG filter {filt}")
+        rows.append(scan)
+        previous = scan
+
+    y0, y1 = height // 10, height * 9 // 10
+    x0, x1 = width // 20, width * 19 // 20
+    visible = dark = light = total = 0
+    for y in range(y0, y1):
+        row = rows[y]
+        for x in range(x0, x1):
+            i = x * channels
+            total += 1
+            rgb = row[i], row[i+1], row[i+2]
+            if max(rgb) > 35:
+                visible += 1
+            if max(rgb) <= 40:
+                dark += 1
+            if min(rgb) >= 180:
+                light += 1
+    denominator = max(total, 1)
+    return visible / denominator, dark / denominator, light / denominator
+
+before = folder / "page-before-renderer-restart.png"
+after = folder / "page-after-renderer-recovery.png"
+ratio_before, dark_ratio_before, light_ratio_before = visible_content_ratio(before) if before.is_file() else (0.0, 0.0, 0.0)
+ratio_after, dark_ratio_after, light_ratio_after = visible_content_ratio(after) if after.is_file() else (0.0, 0.0, 0.0)
+adblock_results_path = folder / "adblock-results.txt"
+adblock_result_lines = adblock_results_path.read_text().splitlines() if adblock_results_path.is_file() else []
+desktop_site_results_path = folder / "desktop-site-results.txt"
+desktop_site_results = desktop_site_results_path.read_text(errors="replace") if desktop_site_results_path.is_file() else ""
+local_html_log_path = folder / "local-html-open-logcat.txt"
+local_html_log = local_html_log_path.read_text(errors="replace") if local_html_log_path.is_file() else ""
+
+def phase_result(name, enabled):
+    return next(
+        (line for line in adblock_result_lines if f"phase={name} " in line and f"enabled={enabled}" in line),
+        ""
+    )
+
+def field_int(line, field):
+    marker = field + "="
+    if marker not in line:
+        return -1
+    try:
+        return int(line.split(marker, 1)[1].split()[0])
+    except (ValueError, IndexError):
+        return -1
+
+enabled_default = phase_result("enabled-default", "true")
+disabled_persisted = phase_result("disabled-persisted", "false")
+enabled_restored = phase_result("enabled-restored", "true")
+
+report = {
+    "application_id": "com.search.browser",
+    "engine": "Chromium via Cefrium",
+    "cefrium_version": "0.21.0",
+    "chromium_version": "156.0.8078.96",
+    "android_api": int(api),
+    "process_id_after_test": pid,
+    "screenshot_metrics": {
+        "before_recovery_visible_pixel_ratio": round(ratio_before, 4),
+        "after_recovery_visible_pixel_ratio": round(ratio_after, 4),
+        "before_recovery_dark_pixel_ratio": round(dark_ratio_before, 4),
+        "after_recovery_dark_pixel_ratio": round(dark_ratio_after, 4),
+        "before_recovery_light_pixel_ratio": round(light_ratio_before, 4),
+        "after_recovery_light_pixel_ratio": round(light_ratio_after, 4),
+        "minimum_required_after_recovery_visible_ratio": 0.01,
+        "minimum_required_native_website_light_pixel_ratio": 0.55,
+    },
+    "checks": {
+        "apk_installed": (folder / "install.txt").exists(),
+        "cefrium_chromium_engine_logged": "CEF_ENGINE version=0.21.0 chromium=156.0.8078.96" in log,
+        "page_title_verified": "PAGE_TITLE window=1 title=Example Domain" in log,
+        "page_load_completed": "PAGE_LOAD_STATE loading=false" in log,
+        "desktop_page_content_rendered_without_horizontal_overflow": "PASS: desktop page rendered at" in desktop_site_results and "no horizontal overflow" in desktop_site_results,
+        "desktop_page_scale_reset_to_one": desktop_site_results.count("page scale reset to 1.0") >= 1,
+        "desktop_visual_viewport_matches_layout_viewport": "visual viewport spans the full layout viewport" in desktop_site_results,
+        "desktop_device_pixel_ratio_is_one": "desktop DPR is 1.0" in desktop_site_results,
+        "mobile_css_viewport_restored_after_disabling_desktop_mode": "PASS: mobile CSS viewport restored to" in desktop_site_results,
+        "mobile_user_agent_restored_after_disabling_desktop_mode": "PASS: Android mobile user-agent, Android navigator.platform, and mobile UA metadata restored after disabling PC mode" in desktop_site_results,
+        "google_desktop_search_page_rendered_in_pc_mode": (
+            "PASS: Google desktop search page rendered in PC mode" in desktop_site_results and
+            (folder / "google-desktop-search.png").is_file() and
+            (folder / "google-desktop-search-ui.xml").is_file() and
+            (folder / "google-desktop-search.png").stat().st_size > 10000
+        ),
+        "google_mobile_search_page_rendered_after_desktop_restore": (
+            "PASS: Google mobile user-agent, viewport and mobile metadata restored after PC mode." in desktop_site_results and
+            (folder / "google-mobile-search-restored.png").is_file() and
+            (folder / "google-mobile-search-restored.png").stat().st_size > 10000
+        ),
+        "google_mobile_search_field_focused_after_pc_restore": (
+            "PASS: Google mobile search field focused after PC mode restore; keyboard-control screenshot captured" in desktop_site_results and
+            (folder / "google-mobile-search-focused.png").is_file() and
+            (folder / "google-mobile-search-focused-ui.xml").is_file() and
+            (folder / "google-mobile-search-focused.png").stat().st_size > 10000
+        ),
+        "github_desktop_repository_rendered_in_pc_mode": (
+            "PASS: GitHub repository page loaded in PC mode" in desktop_site_results and
+            (folder / "github-desktop-repository.png").is_file() and
+            (folder / "github-desktop-repository-ui.xml").is_file() and
+            (folder / "github-desktop-repository.png").stat().st_size > 10000
+        ),
+        "github_desktop_repository_has_no_horizontal_overflow": (
+            "PASS: GitHub desktop repository page has no horizontal document/body overflow." in desktop_site_results
+        ),
+        "github_desktop_css_viewport_is_near_1280px": (
+            "PASS: GitHub CSS viewport is" in desktop_site_results and
+            "close to the requested 1280px" in desktop_site_results
+        ),
+        "github_main_content_starts_near_left_edge": (
+            "PASS: GitHub main content begins near the left edge" in desktop_site_results
+        ),
+        "github_pc_mode_returns_to_mobile": (
+            "PASS: GitHub repository page was tested with PC enabled and then returned to mobile mode." in desktop_site_results and
+            (folder / "github-mobile-restored.png").is_file() and
+            (folder / "github-mobile-restored.png").stat().st_size > 10000
+        ),
+        "desktop_site_toggle_returns_to_mobile_mode": "PASS: PC control switched desktop mode on and back to mobile mode on Google." in desktop_site_results,
+        "android_open_with_lists_browser_for_html_and_xhtml": (
+            (folder / "open-with-results.txt").is_file() and
+            "PASS: Android Open with resolver includes Browser for HTML and XHTML files." in
+                (folder / "open-with-results.txt").read_text()
+        ),
+        "local_html_file_opened_and_rendered": (
+            "LOCAL_HTML_TEST_FIXTURE_CREATED" in local_html_log and
+            "LOCAL_HTML_TEST_FILE_IMPORTED" in local_html_log and
+            "LOCAL_HTML_DOM_DIAGNOSTICS" in local_html_log and
+            "Local HTML Test" in local_html_log and
+            "Local HTML file rendered successfully" in local_html_log and
+            "PAGE_LOAD_STATE loading=false" in local_html_log
+        ),
+        "dark_app_chrome_enabled_for_both_renderers": log.count("DARK_APP_CHROME_ENABLED websiteColorsUntouched=true") >= 2,
+        "website_native_colors_not_forced_dark": light_ratio_before >= 0.55 and light_ratio_after >= 0.55,
+        "surface_bitmap_captured_before_crash": log.count("PAGE_BITMAP_CAPTURED url=https://example.com/") >= 1,
+        "renderer_termination_callback": "CHROMIUM_RENDERER_TERMINATED" in log,
+        "fresh_browser_created": "CHROMIUM_RECOVERY_STARTED" in log,
+        "page_rendered_after_recovery": "CHROMIUM_RECOVERY_COMPLETED" in log and log.count("PAGE_BITMAP_CAPTURED url=https://example.com/") >= 2,
+        "app_process_survived": bool(pid),
+        "before_recovery_screenshot_saved": before.is_file(),
+        "after_recovery_screenshot_saved": after.is_file(),
+        "before_recovery_screenshot_captured": before.is_file(),
+        "after_recovery_screenshot_visibly_rendered": ratio_after >= 0.01,
+        "text_file_download_saved": "DOWNLOAD_FILE_SAVED name=download-test.txt" in log,
+        "incognito_download_stayed_private_and_was_deleted": (
+            (folder / "private-download-results.txt").is_file() and
+            "PASS: incognito download stayed in app-private storage, was not exported publicly, and was removed when the last private window closed." in
+                (folder / "private-download-results.txt").read_text()
+        ),
+        "apk_file_download_saved": "DOWNLOAD_FILE_SAVED name=download-test.apk" in log,
+        "concurrent_download_saved_while_another_was_pending": (
+            "DOWNLOAD_FILE_SAVED name=download-concurrent-test.txt" in log and
+            (folder / "concurrent-download-test.txt.txt").is_file() and
+            "PASS: a second download completed while the same browser had a pending download." in
+                (folder / "concurrent-download-results.txt").read_text()
+        ),
+        "public_download_copy_was_verified_before_publish": log.count("DOWNLOAD_PUBLIC_SAVE_VERIFIED") >= 4,
+        "download_notification_posted": "DOWNLOAD_NOTIFICATION_POSTED name=download-test.apk" in log,
+        "download_handler_registered": "DOWNLOAD_HANDLER_REGISTERED" in log,
+        "download_callback_invoked": "DOWNLOAD_BEFORE_CALLBACK id=" in log,
+        "foreground_download_service_started": "DOWNLOAD_KEEP_ALIVE_SERVICE_STARTED" in log,
+        "activity_close_deferred_for_download": "BROWSER_CLOSE_DEFERRED_FOR_DOWNLOAD" in log,
+        "browser_task_removed_during_download": "DOWNLOAD_KEEP_ALIVE_TASK_REMOVED" in log,
+        "background_download_finished_after_task_removal": "DOWNLOAD_FILE_SAVED name=download-background-test.txt" in log and (folder / "background-download-after-task-removal.txt").is_file(),
+        "foreground_service_stopped_after_download": "DOWNLOAD_KEEP_ALIVE_SERVICE_STOPPED" in log,
+        "browser_closed_after_download": "BROWSER_CLOSED_AFTER_DOWNLOAD" in log,
+        "easylist_loaded_with_positive_rule_count": (
+            field_int(enabled_default, "EasyListRules") > 0 and
+            field_int(disabled_persisted, "EasyListRules") > 0 and
+            field_int(enabled_restored, "EasyListRules") > 0
+        ),
+        "known_ad_request_blocked_when_enabled": (
+            field_int(enabled_default, "blockedRequests") > 0 and
+            "allowedSameOrigin=true" in enabled_default
+        ),
+        "normal_same_origin_request_remains_allowed": (
+            "allowedSameOrigin=true" in enabled_default and
+            "allowedSameOrigin=true" in disabled_persisted and
+            "allowedSameOrigin=true" in enabled_restored
+        ),
+        "disabled_ad_block_state_persists_and_does_not_block": (
+            field_int(disabled_persisted, "blockedRequests") == 0
+        ),
+        "ad_blocking_restored_after_reenable": (
+            field_int(enabled_restored, "blockedRequests") > 0
+        ),
+        "shield_toggle_updates_every_open_window": (
+            "PASS: shield toggle updated both open browser windows." in adblock_result_lines
+        ),
+    },
+}
+report["result"] = "PASS" if all(report["checks"].values()) else "FAIL"
+(folder / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+print(json.dumps(report, indent=2))
+if report["result"] != "PASS":
+    raise SystemExit(1)
+PY
+
+echo "PASS: API $EXPECTED_API rendered Example Domain with native website colors and dark app chrome, recovered Chromium, and completed download checks." | tee "$ARTIFACTS/result.txt"
+echo "PASS: API $EXPECTED_API - readable dark app chrome, unchanged website colors, Chromium recovery, downloads, notifications, and background download continuation." >> "$GITHUB_STEP_SUMMARY"
