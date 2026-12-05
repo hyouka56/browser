@@ -93,4 +93,17 @@ internal fun MainActivity.syncSystemDownloadRecords() {
         persistDownloads()
         if (showingDownloads && isDownloadsListInitialized()) renderDownloads()
     }
+    scheduleSystemDownloadRefresh()
+}
+
+internal fun MainActivity.scheduleSystemDownloadRefresh() {
+    systemDownloadRefreshHandler.removeCallbacksAndMessages(null)
+    if (!showingDownloads || isFinishing || isDestroyed) return
+    val hasPendingSystemDownloads = downloadRecords.values.any { record ->
+        record.systemDownloadId != null && !record.complete && !record.interrupted && !record.canceled
+    }
+    if (!hasPendingSystemDownloads) return
+    systemDownloadRefreshHandler.postDelayed({
+        if (showingDownloads && !isFinishing && !isDestroyed) syncSystemDownloadRecords()
+    }, 1_000L)
 }

@@ -32,6 +32,7 @@ internal fun MainActivity.showDownloadsPanel() {
 
 internal fun MainActivity.showBrowser() {
         showingDownloads = false
+        systemDownloadRefreshHandler.removeCallbacksAndMessages(null)
         selectedDownloadIds.clear()
         downloadsSwipeRefresh.visibility = View.GONE
         downloadsPanel.visibility = View.GONE
