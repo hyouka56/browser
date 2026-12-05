@@ -644,19 +644,29 @@ fi
 printf 'PASS: Google search was tested in mobile and PC modes; desktop and restored-mobile screenshots captured.\n' | tee -a "$ARTIFACTS/desktop-site-results.txt"
 printf 'PASS: PC control switched desktop mode on and back to mobile mode on Google.\n' | tee -a "$ARTIFACTS/desktop-site-results.txt"
 
-# Google may place an optional feedback survey over the search results. Only
-# dismiss it when its exact identifying prompt is present.
-if accessibility_text_exists "Please help us improve Google."; then
+# Google may place an optional feedback survey over the search results. Its
+# prompt and button labels vary by page/locale variant, so recognize the exact
+# variants observed in the emulator UI hierarchy before focusing the search field.
+google_feedback_dialog_exists() {
+  accessibility_text_exists "Please help us improve Google." \
+    || accessibility_text_exists "Give feedback on these results?"
+}
+
+if google_feedback_dialog_exists; then
   echo "INFO: Google feedback dialog detected; selecting its explicit No thanks action."
-  tap_accessibility_node_with_system_recovery text "No thanks"
+  if accessibility_text_exists "No, thanks"; then
+    tap_accessibility_node_with_system_recovery text "No, thanks"
+  else
+    tap_accessibility_node_with_system_recovery text "No thanks"
+  fi
   for attempt in $(seq 1 10); do
-    if ! accessibility_text_exists "Please help us improve Google."; then
+    if ! google_feedback_dialog_exists; then
       echo "PASS: Google feedback dialog dismissed; search controls are accessible again."
       break
     fi
     sleep 1
   done
-  if accessibility_text_exists "Please help us improve Google."; then
+  if google_feedback_dialog_exists; then
     echo "Google feedback dialog remained visible after selecting No thanks." >&2
     exit 1
   fi
