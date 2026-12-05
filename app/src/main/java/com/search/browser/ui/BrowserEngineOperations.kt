@@ -116,8 +116,7 @@ internal fun MainActivity.attachBrowser(
                             "Download test file",
                             "download-test.txt",
                             "text/plain",
-                            "Browser download integration test
-",
+                            "Browser download integration test\n",
                             "0",
                             "30vh"
                         );
@@ -135,8 +134,7 @@ internal fun MainActivity.attachBrowser(
                             "Download while another file is pending",
                             "download-concurrent-test.txt",
                             "text/plain",
-                            "A second download completed while the first was waiting.
-",
+                            "A second download completed while the first was waiting.\n",
                             "60vh",
                             "20vh"
                         );
@@ -145,8 +143,7 @@ internal fun MainActivity.attachBrowser(
                             "Background download test",
                             "download-background-test.txt",
                             "text/plain",
-                            "This download completed after the Browser task was removed.
-",
+                            "This download completed after the Browser task was removed.\n",
                             "90vh",
                             "9vh"
                         );
@@ -517,9 +514,9 @@ internal fun MainActivity.attachBrowser(
                     record.url = item.getUrl().orEmpty()
                     record.mimeType = DownloadFileSupport.mimeTypeFor(systemName, mimeType)
                     record.updatedAt = System.currentTimeMillis()
-                    // Use the cookies from the same Chromium profile that owns this page.
-                    // android.webkit.CookieManager is a separate WebView store and is
-                    // normally empty for Cefrium pages, so authenticated downloads fail.
+                    // Use cookies from the same Chromium profile that owns this page.
+                    // android.webkit.CookieManager is a separate WebView store and does
+                    // not contain Cefrium's session cookies.
                     instance.getProfile().getCookieManager().getCookie(record.url) { cookieHeader ->
                         val systemId = enqueueSystemDownload(record, cookieHeader)
                         if (systemId == null) {
