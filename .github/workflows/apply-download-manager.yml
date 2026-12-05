@@ -53,8 +53,8 @@ jobs:
               @Transient var liveItem""")
 
           patch("app/src/main/java/com/search/browser/ui/BrowserEngineOperations.kt",
-          """import com.search.browser.BuildConfig\\n""",
-          """import com.search.browser.BuildConfig\\nimport com.search.browser.downloads.DownloadRecord\\n""")
+          """import com.search.browser.BuildConfig""",
+          "import com.search.browser.BuildConfig" + chr(10) + "import com.search.browser.downloads.DownloadRecord")
 
           patch("app/src/main/java/com/search/browser/ui/BrowserEngineOperations.kt",
           """                val downloadId = item.getId()
