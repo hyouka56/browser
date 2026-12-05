@@ -8,6 +8,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.content.pm.PackageManager
 import android.util.Log
 import android.view.View
@@ -74,6 +76,7 @@ class MainActivity : AppCompatActivity() {
     internal var testCrashRenderer = false
     internal var testCrashTriggered = false
     internal val preferences by lazy { getSharedPreferences(PREFERENCES, MODE_PRIVATE) }
+    internal val systemDownloadRefreshHandler = Handler(Looper.getMainLooper())
     internal val downloadRecords = LinkedHashMap<Int, DownloadRecord>()
     internal val activeDownloadItems = LinkedHashMap<Int, CefriumBrowser.DownloadItem>()
     internal val downloadSuggestedNames = LinkedHashMap<Int, String>()
@@ -228,6 +231,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        systemDownloadRefreshHandler.removeCallbacksAndMessages(null)
         // Keep only browser instances that own an active transfer running.
         exitPageFullscreen()
         browserWindows.forEach { window ->
@@ -258,6 +262,7 @@ class MainActivity : AppCompatActivity() {
             renderDownloads()
             Log.i(TAG, "DOWNLOADS_RESTORED_WHILE_BACKGROUND_TRANSFER_ACTIVE")
         }
+        if (showingDownloads) syncSystemDownloadRecords()
         maybeRequestDefaultBrowserOnLaunch()
     }
 
@@ -271,6 +276,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        systemDownloadRefreshHandler.removeCallbacksAndMessages(null)
         activityDestroying = true
         if (hasActiveDownloadWork() && downloadKeepAliveStarted) {
             // The service owns the one browser instance whose download callback is still active.
