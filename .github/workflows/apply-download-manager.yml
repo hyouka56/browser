@@ -53,6 +53,10 @@ jobs:
               @Transient var liveItem""")
 
           patch("app/src/main/java/com/search/browser/ui/BrowserEngineOperations.kt",
+          """import com.search.browser.BuildConfig\\n""",
+          """import com.search.browser.BuildConfig\\nimport com.search.browser.downloads.DownloadRecord\\n""")
+
+          patch("app/src/main/java/com/search/browser/ui/BrowserEngineOperations.kt",
           """                val downloadId = item.getId()
 
                           val otherBrowserDownload""",
@@ -98,7 +102,7 @@ jobs:
           """                    activeDownloadItems[downloadId] = item
                               if (item.isComplete()""",
           """                    downloadRecords[downloadId]?.takeIf { it.systemDownloadId != null }?.let { systemRecord ->
-                                      syncSystemDownloadRecord(systemRecord)
+                                      syncSystemDownloadRecords()
                                       return@runOnUiThread
                                   }
                                   activeDownloadItems[downloadId] = item
@@ -241,7 +245,7 @@ jobs:
                       record.percent = if (total > 0L) ((bytes * 100L) / total).toInt().coerceIn(0, 100) else record.percent
                       record.speedBytesPerSecond = 0L
                       when (status) {
-                          DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_QUEUED -> {
+                          DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING -> {
                               record.complete = false
                               record.paused = false
                               record.canceled = false
