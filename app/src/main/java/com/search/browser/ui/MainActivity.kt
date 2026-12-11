@@ -1,15 +1,10 @@
 package com.search.browser.ui
 
 import com.search.browser.BuildConfig
-import com.search.browser.downloads.DownloadKeepAliveService
-import com.search.browser.downloads.DownloadRecord
-import com.search.browser.downloads.DownloadSpeedTracker
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.content.pm.PackageManager
 import android.util.Log
 import android.view.View
@@ -17,18 +12,15 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.cefrium.CefriumBrowser
 import com.cefrium.CefriumPermissionRequest
-import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
@@ -52,9 +44,6 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var rootLayout: LinearLayout
     internal lateinit var bottomBar: View
     internal lateinit var browserSlot: FrameLayout
-    internal lateinit var downloadsPanel: ScrollView
-    internal lateinit var downloadsSwipeRefresh: SwipeRefreshLayout
-    internal lateinit var downloadsList: LinearLayout
     internal lateinit var searchField: EditText
     internal lateinit var shieldButton: ImageButton
     internal lateinit var rendererErrorPanel: FrameLayout
@@ -62,11 +51,8 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var windowsButton: TextView
 
     internal val browserWindows = mutableListOf<BrowserWindow>()
-    internal val downloadBrowserOwners = LinkedHashMap<Int, CefriumBrowser>()
-    internal val privateDownloadIds = mutableSetOf<Int>()
     internal var activeWindowId = -1
     internal var nextWindowId = 1
-    internal var browserToCloseAfterDownload: CefriumBrowser? = null
 
     internal var rendererRecoveryAttempts = 0
     internal var rendererRecoveryPending = false
@@ -76,35 +62,12 @@ class MainActivity : AppCompatActivity() {
     internal var testCrashRenderer = false
     internal var testCrashTriggered = false
     internal val preferences by lazy { getSharedPreferences(PREFERENCES, MODE_PRIVATE) }
-    internal val systemDownloadRefreshHandler = Handler(Looper.getMainLooper())
-    internal val downloadRecords = LinkedHashMap<Int, DownloadRecord>()
-    internal val activeDownloadItems = LinkedHashMap<Int, CefriumBrowser.DownloadItem>()
-    internal val downloadSuggestedNames = LinkedHashMap<Int, String>()
-    internal val downloadStagingFiles = LinkedHashMap<Int, File>()
-    internal val downloadSpeedTrackers = LinkedHashMap<Int, DownloadSpeedTracker>()
-    internal val selectedDownloadIds = linkedSetOf<Int>()
-    internal val pendingPublicSaveIds = mutableSetOf<Int>()
     internal var adBlockingEnabled = true
     internal var adBlockTestWindowCreated = false
-    internal var showingDownloads = false
     internal var pageFullscreen = false
     internal var pendingWebPermission: PendingWebPermission? = null
     internal var permissionPrompt: AlertDialog? = null
-    internal var notificationPermissionRequested = false
-    internal var downloadKeepAliveStarted = false
     internal var activityDestroying = false
-    internal var browserCloseDeferredForDownload = false
-    internal val notificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        notificationPermissionRequested = false
-        if (granted) {
-            downloadRecords.values.filterNot { privateDownloadIds.contains(it.id) || it.privateMode }
-                .maxByOrNull { it.updatedAt }
-                ?.takeIf { it.path.startsWith("content://") || it.canceled || it.interrupted }
-                ?.let(this::publishDownloadNotification)
-        }
-    }
     internal val webPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
@@ -132,10 +95,17 @@ class MainActivity : AppCompatActivity() {
     internal fun isBottomBarInitialized(): Boolean = this::bottomBar.isInitialized
     internal fun isRootLayoutInitialized(): Boolean = this::rootLayout.isInitialized
     internal fun isShieldButtonInitialized(): Boolean = this::shieldButton.isInitialized
-    internal fun isDownloadsListInitialized(): Boolean = this::downloadsList.isInitialized
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        if (intent.action == Intent.ACTION_VIEW) {
+            val incomingTelegramUrl = intent.dataString
+            if (incomingTelegramUrl != null && openTelegramLink(incomingTelegramUrl)) {
+                finish()
+                return
+            }
+        }
 
         WindowCompat.enableEdgeToEdge(window)
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -147,9 +117,6 @@ class MainActivity : AppCompatActivity() {
         lastSuccessfulUrl = preferences.getString(KEY_LAST_URL, HOME_URL).orEmpty()
             .takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: HOME_URL
         lastRequestedUrl = lastSuccessfulUrl
-        cleanupAbandonedPrivateDownloads()
-        restoreSavedDownloads()
-        createDownloadNotificationChannel()
         buildLayout()
         installBackHandler()
 
@@ -182,12 +149,9 @@ class MainActivity : AppCompatActivity() {
         }
         attachBrowser(
             startUrl,
-            savedInstanceState?.getBundle(KEY_BROWSER_STATE),
-            incognito = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_TEST_INCOGNITO_DOWNLOAD_PAGE, false)
+            savedInstanceState?.getBundle(KEY_BROWSER_STATE)
         )
         localHtmlFile?.let(this::loadHtmlDocumentFile)
-        if (intent.getBooleanExtra(EXTRA_SHOW_DOWNLOADS, false)) showDownloadsPanel()
-        retryCompletedStagingSavesAfterRestore()
 
         Log.i(
             TAG,
@@ -195,22 +159,18 @@ class MainActivity : AppCompatActivity() {
                 "abi=" + android.os.Build.SUPPORTED_ABIS.joinToString()
         )
         updateShieldButton()
-        renderDownloads()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val incomingTelegramUrl = intent.dataString
+        if (incomingTelegramUrl != null && openTelegramLink(incomingTelegramUrl)) return
         val mediaWindowId = intent.getIntExtra(EXTRA_MEDIA_WINDOW_ID, -1)
         if (mediaWindowId >= 0) {
             if (browserWindows.any { it.id == mediaWindowId }) {
                 switchWindow(mediaWindowId)
-                showBrowser()
             }
-            return
-        }
-        if (intent.getBooleanExtra(EXTRA_SHOW_DOWNLOADS, false)) {
-            showDownloadsPanel()
             return
         }
         val incomingDocument = intent.data?.takeIf { uri ->
@@ -221,7 +181,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val url = intent.dataString?.takeIf(this::isSupportedWebUrl) ?: return
-        showBrowser()
         rendererRecoveryAttempts = 0
         rendererRecoveryPending = false
         lastRequestedUrl = url
@@ -231,14 +190,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        systemDownloadRefreshHandler.removeCallbacksAndMessages(null)
-        // Keep only browser instances that own an active transfer running.
         exitPageFullscreen()
         browserWindows.forEach { window ->
-            if (!hasActiveDownloadForBrowser(window.browser)) {
-                window.browser.setFocus(false)
-                window.browser.onPause()
-            }
+            window.browser.setFocus(false)
+            window.browser.onPause()
         }
         super.onPause()
     }
@@ -251,18 +206,12 @@ class MainActivity : AppCompatActivity() {
                 window.browser.setFocus(true)
                 window.browser.setPageVisible(true)
                 window.browser.onResume()
-            } else if (!hasActiveDownloadForBrowser(window.browser)) {
+            } else {
                 window.browser.setMediaSessionEnabled(false)
                 window.browser.setFocus(false)
                 window.browser.onPause()
             }
         }
-        if (DownloadKeepAliveService.isRunning) {
-            restoreSavedDownloads()
-            renderDownloads()
-            Log.i(TAG, "DOWNLOADS_RESTORED_WHILE_BACKGROUND_TRANSFER_ACTIVE")
-        }
-        if (showingDownloads) syncSystemDownloadRecords()
         maybeRequestDefaultBrowserOnLaunch()
     }
 
@@ -276,27 +225,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        systemDownloadRefreshHandler.removeCallbacksAndMessages(null)
         activityDestroying = true
-        if (hasActiveDownloadWork() && downloadKeepAliveStarted) {
-            // The service owns the one browser instance whose download callback is still active.
-            val retained = downloadBrowserOwners.entries.firstOrNull { (id, _) ->
-                activeDownloadItems.containsKey(id) || pendingPublicSaveIds.contains(id)
-            }?.value ?: browser
-            DownloadKeepAliveService.retainBrowser(this, retained)
-            browserToCloseAfterDownload = retained
-            browserCloseDeferredForDownload = true
-            browserWindows.forEach { window ->
-                if (window.browser !== retained) runCatching { window.browser.close() }
-            }
-            Log.i(TAG, "BROWSER_CLOSE_DEFERRED_FOR_DOWNLOAD pendingSave=${pendingPublicSaveIds.isNotEmpty()}")
-        } else {
-            if (downloadKeepAliveStarted) DownloadKeepAliveService.stop(this)
-            DownloadKeepAliveService.releaseBrowser(this)
-            downloadKeepAliveStarted = false
-            browserWindows.forEach { window ->
-                runCatching { window.browser.close() }
-            }
+        browserWindows.forEach { window ->
+            runCatching { window.browser.close() }
         }
         browserWindows.clear()
         super.onDestroy()

@@ -17,7 +17,6 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
-import com.cefrium.CefriumBrowser
 import java.io.File
 import java.util.Locale
 import java.util.UUID
@@ -42,17 +41,11 @@ internal fun MainActivity.showWindowsDialog() {
             .show()
     }
 
-internal fun MainActivity.hasActiveDownloadForBrowser(target: CefriumBrowser): Boolean =
-        downloadBrowserOwners.any { (id, owner) ->
-            owner === target && (activeDownloadItems.containsKey(id) || pendingPublicSaveIds.contains(id))
-        }
-
 internal fun MainActivity.createNewWindow(incognito: Boolean) {
         if (browserWindows.size >= MAX_BROWSER_WINDOWS) {
             Toast.makeText(this, "Close a tab before opening another", Toast.LENGTH_SHORT).show()
             return
         }
-        showBrowser()
         browserSlot.removeAllViews()
         rendererErrorPanel.visibility = View.GONE
         attachBrowser(HOME_URL, incognito = incognito)
@@ -63,11 +56,9 @@ internal fun MainActivity.switchWindow(windowId: Int) {
         if (windowId == activeWindowId) return
 
         browserWindows.firstOrNull { it.id == activeWindowId }?.browser?.let { current ->
-            if (!hasActiveDownloadForBrowser(current)) {
-                current.setFocus(false)
-                current.setMediaSessionEnabled(false)
-                current.onPause()
-            }
+            current.setFocus(false)
+            current.setMediaSessionEnabled(false)
+            current.onPause()
         }
         exitPageFullscreen()
         browserSlot.removeAllViews()
@@ -86,7 +77,6 @@ internal fun MainActivity.switchWindow(windowId: Int) {
         if (!target.incognito && target.url.startsWith("http")) lastSuccessfulUrl = target.url
         searchField.hint = if (target.incognito) "Incognito browsing" else "Search or enter address"
         searchField.setText(target.localHtmlDisplayName ?: target.url)
-        showBrowser()
         updateWindowsButton()
         updateShieldButton()
         updateDesktopSiteButton()
@@ -94,11 +84,6 @@ internal fun MainActivity.switchWindow(windowId: Int) {
 
 internal fun MainActivity.closeWindow(windowId: Int, closeBrowser: Boolean = true) {
         val target = browserWindows.firstOrNull { it.id == windowId } ?: return
-        if (hasActiveDownloadForBrowser(target.browser)) {
-            Toast.makeText(this, "Wait for this window's download to finish", Toast.LENGTH_SHORT).show()
-            return
-        }
-
         val wasActive = target.id == activeWindowId
         if (wasActive) exitPageFullscreen()
         if (wasActive) {
@@ -116,22 +101,6 @@ internal fun MainActivity.closeWindow(windowId: Int, closeBrowser: Boolean = tru
                 .onFailure { Log.w(TAG, "Unable to close browser window id=${target.id}", it) }
         }
 
-        if (target.incognito && browserWindows.none { it.incognito }) {
-            privateDownloadIds.toList().forEach { id ->
-                if (!activeDownloadItems.containsKey(id) && !pendingPublicSaveIds.contains(id)) {
-                    deletePrivateDownloadStagingFile(id)
-                    downloadRecords.remove(id)
-                    downloadSuggestedNames.remove(id)
-                    downloadStagingFiles.remove(id)
-                    downloadSpeedTrackers.remove(id)
-                    privateDownloadIds.remove(id)
-                }
-            }
-            persistDownloads()
-            if (showingDownloads) renderDownloads()
-            Log.i(TAG, "INCOGNITO_SESSION_CLOSED")
-        }
-
         if (browserWindows.isEmpty()) attachBrowser(HOME_URL)
         updateWindowsButton()
     }
@@ -139,8 +108,8 @@ internal fun MainActivity.closeWindow(windowId: Int, closeBrowser: Boolean = tru
 internal fun MainActivity.navigateFromAddressBar() {
         val target = BrowserAddressResolver.resolve(searchField.text?.toString().orEmpty())
         if (target.isBlank()) return
+        if (openTelegramLink(target)) return
 
-        showBrowser()
         rendererRecoveryAttempts = 0
         rendererRecoveryPending = false
         lastRequestedUrl = target
@@ -190,7 +159,6 @@ internal fun MainActivity.loadHtmlDocumentFile(file: File) {
         val fileUrl = Uri.fromFile(file).toString()
         window.localHtmlDisplayName = file.name
         window.url = fileUrl
-        showBrowser()
         rendererRecoveryAttempts = 0
         rendererRecoveryPending = false
         lastRequestedUrl = fileUrl

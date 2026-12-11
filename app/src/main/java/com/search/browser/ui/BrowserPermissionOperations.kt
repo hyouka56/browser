@@ -124,7 +124,6 @@ internal fun MainActivity.installBackHandler() {
                     pageFullscreen -> {
                         exitPageFullscreen()
                     }
-                    showingDownloads -> showBrowser()
                     isBrowserInitialized() && browser.canGoBack() -> browser.goBack()
                     browserWindows.size > 1 -> closeWindow(activeWindowId)
                     else -> {
