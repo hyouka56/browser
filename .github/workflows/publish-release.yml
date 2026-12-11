@@ -35,7 +35,7 @@ jobs:
       - name: Download signed APK artifact
         uses: actions/download-artifact@v4
         with:
-          name: Browser-1.0.32-ARM64-Release-Persistent-Signed
+          name: Browser-1.0.33-ARM64-Release-Persistent-Signed
           path: release
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
@@ -44,7 +44,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk="release/Browser-1.0.32-ARM64-Release-Persistent-Signed.apk"
+          apk="release/Browser-1.0.33-ARM64-Release-Persistent-Signed.apk"
           report="release/release-signature.txt"
           test -s "$apk"
           test -s "$report"
@@ -61,14 +61,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="v1.0.32"
-          apk="release/Browser-1.0.32-ARM64-Release-Persistent-Signed.apk"
+          tag="v1.0.33"
+          apk="release/Browser-1.0.33-ARM64-Release-Persistent-Signed.apk"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" "$apk" release/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$tag" "$apk" release/SHA256SUMS.txt \
               --repo "$GITHUB_REPOSITORY" \
-              --title "Browser v1.0.32 — ARM64 Release" \
-              --notes "Persistent release-signed ARM64 build. Includes the desktop viewport clipping fix. APK signature and ARM64 ABI were validated by the source build workflow." \
+              --title "Browser v1.0.33 — ARM64 Release" \
+              --notes "Persistent release-signed ARM64 build. Includes the Android desktop-site User-Agent and viewport behavior update. APK signature and ARM64 ABI were validated by the source build workflow." \
               --target "$SOURCE_SHA"
           fi
