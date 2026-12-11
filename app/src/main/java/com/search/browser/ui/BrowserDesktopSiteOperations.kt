@@ -6,7 +6,6 @@ import android.widget.Toast
 import com.cefrium.CefriumBrowser
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
 
 internal fun MainActivity.updateWindowsButton() {
         if (!isWindowsButtonInitialized()) return
@@ -178,24 +177,19 @@ internal fun MainActivity.applyDesktopPageZoom(target: CefriumBrowser) {
                 return
             }
 
-            // Keep a real desktop CSS viewport and a normal desktop DPR. The
-            // separate CDP `scale` transform fits the rendered desktop canvas into
-            // the Android surface and applies the inverse mapping to touch events.
-            // Using a sub-1 deviceScaleFactor here changes DPR/font metrics instead
-            // of expressing the output fit, and can leave mobile/desktop scales mixed.
-            val targetCssWidth = DESKTOP_VIEWPORT_WIDTH
-            val targetCssHeight = Math.round(
-                targetCssWidth.toDouble() * surfaceHeightPx.toDouble() / surfaceWidthPx.toDouble()
-            ).toInt().coerceAtLeast(1)
-            val outputScale = (surfaceWidthPx.toDouble() / targetCssWidth.toDouble())
-                .coerceIn(0.1, 10.0)
+            // Match Chromium's desktop viewport to the actual browser surface.
+            // The CDP `scale` parameter scales a resulting view image; it is not a
+            // substitute for sizing the live page viewport and can leave a Surface
+            // browser showing only part of a wider emulated canvas. Keep a 1:1
+            // surface-to-CSS-pixel mapping and let the page scroll when it overflows.
+            val viewport = DesktopViewportPolicy.fromSurface(surfaceWidthPx, surfaceHeightPx)
+                ?: return
             val deviceMetrics = JSONObject()
-                .put("width", targetCssWidth)
-                .put("height", targetCssHeight)
-                .put("screenWidth", targetCssWidth)
-                .put("screenHeight", targetCssHeight)
+                .put("width", viewport.widthPx)
+                .put("height", viewport.heightPx)
+                .put("screenWidth", viewport.widthPx)
+                .put("screenHeight", viewport.heightPx)
                 .put("deviceScaleFactor", 1.0)
-                .put("scale", outputScale)
                 .put("mobile", false)
 
             // Clear any native page zoom left by a previous tab/site before applying
@@ -217,36 +211,27 @@ internal fun MainActivity.applyDesktopPageZoom(target: CefriumBrowser) {
                             it.id == activeWindowId && it.browser === target && it.desktopMode
                         } ?: return@resetCallback
                         target.setZoomLevel(0.0)
-                        val scaleText = String.format(Locale.ROOT, "%.4f", outputScale)
                         Log.i(
                             TAG,
                             "DESKTOP_PAGE_SCALE_RESET window=${stillActive.id} success=$resetSuccess result=${resetResult.orEmpty()}"
                         )
                         Log.i(
                             TAG,
-                            "DESKTOP_DEVICE_METRICS_APPLIED window=${stillActive.id} cssWidth=$targetCssWidth cssHeight=$targetCssHeight deviceScaleFactor=1.0000 outputScale=$scaleText mobile=false"
+                            "DESKTOP_DEVICE_METRICS_APPLIED window=${stillActive.id} cssWidth=${viewport.widthPx} cssHeight=${viewport.heightPx} deviceScaleFactor=1.0000 outputScale=none mobile=false"
                         )
                         Log.i(
                             TAG,
-                            "DESKTOP_VIEWPORT_ZOOM_APPLIED window=${stillActive.id} surfaceWidthPx=$surfaceWidthPx surfaceHeightPx=$surfaceHeightPx cssViewportWidth=$targetCssWidth cssViewportHeight=$targetCssHeight deviceScaleFactor=1.0000 outputScale=$scaleText zoomLevel=0.0000 pageScaleReset=$resetSuccess targetCssWidth=$targetCssWidth appliedAfterLoad=true"
+                            "DESKTOP_VIEWPORT_APPLIED window=${stillActive.id} surfaceWidthPx=$surfaceWidthPx surfaceHeightPx=$surfaceHeightPx cssViewportWidth=${viewport.widthPx} cssViewportHeight=${viewport.heightPx} deviceScaleFactor=1.0000 outputScale=none zoomLevel=0.0000 pageScaleReset=$resetSuccess"
                         )
                     }
                 } else {
-                    // Do not pretend the desktop viewport was applied if Chromium
-                    // rejected it. Retain a legible native zoom fallback and log it.
-                    val density = resources.displayMetrics.density.toDouble().coerceAtLeast(0.1)
-                    val viewportWidthDp = surfaceWidthPx.toDouble() / density
-                    val fallbackFactor = (viewportWidthDp / targetCssWidth.toDouble()).coerceIn(0.1, 1.0)
-                    val fallbackLevel = (kotlin.math.ln(fallbackFactor) / kotlin.math.ln(1.2))
-                        .coerceIn(-10.0, 0.0)
-                    target.setZoomLevel(fallbackLevel)
+                    // Do not disguise a rejected viewport override with a guessed
+                    // page zoom: it changes CSS layout and can create another crop.
+                    // Keep the normal zoom and report the actual failure instead.
+                    target.setZoomLevel(0.0)
                     Log.e(
                         TAG,
-                        "DESKTOP_DEVICE_METRICS_FAILED window=${currentWindow.id} result=$resultJson; using legacy page zoom"
-                    )
-                    Log.i(
-                        TAG,
-                        "DESKTOP_VIEWPORT_ZOOM_APPLIED window=${currentWindow.id} surfaceWidthPx=$surfaceWidthPx surfaceHeightPx=$surfaceHeightPx density=$density viewportWidthDp=$viewportWidthDp zoomFactor=$fallbackFactor zoomLevel=$fallbackLevel targetCssWidth=$targetCssWidth appliedAfterLoad=true fallback=true"
+                        "DESKTOP_DEVICE_METRICS_FAILED window=${currentWindow.id} result=$resultJson; keeping native page zoom"
                     )
                 }
             }

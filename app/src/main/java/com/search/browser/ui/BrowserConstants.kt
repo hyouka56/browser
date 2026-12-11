@@ -20,7 +20,6 @@ internal const val KEY_AD_BLOCK = "ad_block_enabled"
 internal const val KEY_BROWSER_STATE = "browser_state"
 internal const val KEY_LAST_URL = "last_successful_url"
 internal const val KEY_DESKTOP_SITE = "desktop_site_enabled"
-internal const val DESKTOP_VIEWPORT_WIDTH = 1280
 internal const val DESKTOP_CHROME_MAJOR = "156"
 internal const val DESKTOP_CHROME_VERSION = "156.0.8078.96"
 internal const val DESKTOP_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.96 Safari/537.36"

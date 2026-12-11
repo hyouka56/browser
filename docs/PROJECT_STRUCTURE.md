@@ -21,6 +21,7 @@
 │       │   │       ├── BrowserRendererOperations.kt
 │       │   │       ├── BrowserLayoutOperations.kt
 │       │   │       ├── BrowserDesktopSiteOperations.kt
+│       │   │       ├── DesktopViewportPolicy.kt
 │       │   │       ├── BrowserPermissionOperations.kt
 │       │   │       ├── BrowserWindowOperations.kt
 │       │   │       ├── AndroidSystemDownloadOperations.kt
@@ -32,12 +33,16 @@
 │           ├── BrowserAppProcessTest.kt
 │           ├── browser/               # Tests for browser helpers
 │           ├── downloads/             # Tests for system-download request helpers
-│           └── ui/                    # Telegram link classification tests
+│           └── ui/                    # Telegram link and desktop viewport policy tests
 ├── docs/                              # Maintainer and architecture notes
 ├── build.gradle.kts                  # Root Gradle plugin declarations
 ├── gradle.properties                 # Gradle runtime settings
 └── settings.gradle.kts               # Included Gradle projects
 ```
+
+## Desktop-site viewport
+
+Desktop mode applies a non-mobile Chromium viewport sized to the measured browser surface. It does not use the DevTools `scale` image-output parameter to resize the live page. The viewport is applied after desktop navigation completes and is reapplied when an existing desktop tab is attached or the browser surface changes size.
 
 ## Package responsibilities
 
