@@ -34,12 +34,25 @@ class BrowserApp : Application() {
                     Cefrium.loadYouTubeAdRules()
                     Log.i(TAG, "YouTube ad rules loaded")
                 }.onFailure { Log.w(TAG, "Could not load YouTube ad rules", it) }
+
+                // EasyPrivacy supplements ad blocking with network-level tracker rules.
+                // Cefrium skips filter syntax it does not support; EasyList remains active.
+                runCatching {
+                    Cefrium.downloadAndLoadAdBlockList(this, EASY_PRIVACY_URL) { privacyRuleCount, privacyError ->
+                        if (privacyError != null) {
+                            Log.w(TAG, "EasyPrivacy refresh failed: $privacyError")
+                        } else {
+                            Log.i(TAG, "EasyPrivacy loaded: $privacyRuleCount rules")
+                        }
+                    }
+                }.onFailure { Log.w(TAG, "Could not start EasyPrivacy download", it) }
             }
         }.onFailure { Log.e(TAG, "Could not start EasyList", it) }
     }
 
     private companion object {
         const val TAG = "BrowserApp"
+        const val EASY_PRIVACY_URL = "https://easylist.to/easylist/easyprivacy.txt"
     }
 }
 

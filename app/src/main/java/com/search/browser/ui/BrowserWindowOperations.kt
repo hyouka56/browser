@@ -329,13 +329,60 @@ internal fun MainActivity.toggleAdBlocking() {
         updateShieldButton()
     }
 
+internal fun MainActivity.toggleCurrentSiteAdBlockException() {
+        val target = browserWindows.firstOrNull { it.id == activeWindowId } ?: return
+        val currentUrl = target.browser.getUrl().orEmpty().ifBlank { target.url }
+        val host = AdBlockSitePolicy.hostForUrl(currentUrl)
+        if (host == null) {
+            Toast.makeText(this, "Open a website before changing its ad-block setting", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val currentExceptions = if (target.incognito) {
+            incognitoAdBlockExceptions.toSet()
+        } else {
+            preferences.getStringSet(KEY_AD_BLOCK_EXCEPTIONS, emptySet()).orEmpty()
+        }
+        val updatedExceptions = AdBlockSitePolicy.toggleHost(host, currentExceptions)
+        val applied = runCatching {
+            target.browser.getProfile().setAdBlockExceptions(updatedExceptions)
+        }.onFailure { error ->
+            Log.w(TAG, "Unable to update ad-block exception for $host", error)
+        }.getOrDefault(false)
+
+        if (!applied) {
+            Toast.makeText(this, "Unable to update this site's ad-block setting", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (target.incognito) {
+            incognitoAdBlockExceptions.clear()
+            incognitoAdBlockExceptions.addAll(updatedExceptions)
+        } else {
+            preferences.edit()
+                .putStringSet(KEY_AD_BLOCK_EXCEPTIONS, updatedExceptions.toSet())
+                .apply()
+        }
+
+        val allowed = host in updatedExceptions
+        runCatching { target.browser.reload() }
+            .onFailure { Log.w(TAG, "Unable to reload $host after changing ad-block exception", it) }
+        Toast.makeText(
+            this,
+            if (allowed) "Ad blocking paused for $host" else "Ad blocking restored for $host",
+            Toast.LENGTH_LONG
+        ).show()
+        Log.i(TAG, "AD_BLOCK_SITE_EXCEPTION host=$host allowed=$allowed incognito=${target.incognito}")
+        updateShieldButton()
+    }
+
 internal fun MainActivity.updateShieldButton() {
         if (!isShieldButtonInitialized()) return
         shieldButton.alpha = if (adBlockingEnabled) 1f else 0.45f
         val blockedCount = if (isBrowserInitialized()) browser.getBlockedCount() else 0
         shieldButton.contentDescription = if (adBlockingEnabled) {
-            "Ad blocker on, $blockedCount requests blocked"
+            "Ad blocker on, $blockedCount requests blocked. Long-press to allow or restore this site."
         } else {
-            "Ad blocker off"
+            "Ad blocker off. Long-press to allow or restore this site."
         }
     }

@@ -136,6 +136,10 @@ internal fun MainActivity.buildBottomBar(): View {
         shieldButton = createIconButton(R.drawable.ic_shield, "Toggle ad blocker") {
             toggleAdBlocking()
         }
+        shieldButton.setOnLongClickListener {
+            toggleCurrentSiteAdBlockException()
+            true
+        }
         if (BuildConfig.TV_LITE) shieldButton.visibility = View.GONE
         bar.addView(shieldButton, LinearLayout.LayoutParams(dp(44), dp(54)).apply {
             marginStart = dp(4)

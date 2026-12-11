@@ -14,6 +14,12 @@ The app creates its browser with the Cefrium surface API. If Cefrium reports tha
 
 The dark browser UI, concise tab labels (up to eight live tabs), address bar, Telegram app-link handoff, and Chromium page rendering remain in the app. Website colors are left to each page. Inactive tabs are blurred and paused; only the selected tab keeps active media controls.
 
+## Ad blocking
+
+The browser loads EasyList for ads, EasyPrivacy as a supplementary network-level tracker list, and Cefrium's best-effort YouTube ad rules. Filter lists are downloaded at runtime and cached by Cefrium; they are not bundled into the APK. The engine applies supported network rules only: cosmetic element-hiding rules and unsupported filter syntax are skipped, so this is not a full extension-style cosmetic blocker.
+
+Tap the shield to toggle blocking globally. Long-press it to allow or restore the current website. Normal-tab exceptions are saved locally; private-tab exceptions stay in memory for the current app session.
+
 ## Downloads
 
 All supported HTTP(S) downloads are handed directly to Android's system `DownloadManager`. Android owns the transfer, notification, retry behavior, and destination in the public Downloads folder. The browser does not maintain a download history, progress screen, custom download buttons, staging files, or a background download service.
