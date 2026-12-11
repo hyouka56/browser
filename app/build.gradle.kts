@@ -19,16 +19,6 @@ android {
 
     flavorDimensions += "target"
     productFlavors {
-        create("emulator") {
-            dimension = "target"
-            ndk { abiFilters += listOf("x86_64") }
-            buildConfigField("boolean", "TV_LITE", "false")
-        }
-        create("phone") {
-            dimension = "target"
-            ndk { abiFilters += listOf("armeabi-v7a") }
-            buildConfigField("boolean", "TV_LITE", "true")
-        }
         create("arm64") {
             dimension = "target"
             ndk { abiFilters += listOf("arm64-v8a") }
@@ -77,7 +67,6 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("androidx.mediarouter:mediarouter:1.8.1")
     implementation("androidx.core:core:1.19.1")
-    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.2.0")
     implementation("androidx.browser:browser:1.10.0")
     testImplementation("junit:junit:4.13.2")
 }

@@ -1,14 +1,9 @@
 package com.search.browser.ui
 
 import com.search.browser.BuildConfig
-import com.search.browser.downloads.DownloadRecord
-import com.search.browser.downloads.DownloadFileSupport
 import com.search.browser.downloads.DownloadUrlPolicy
 import android.graphics.Color
-import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import android.widget.FrameLayout
 import android.widget.Toast
@@ -16,9 +11,9 @@ import com.cefrium.CefriumBrowser
 import com.cefrium.CefriumChromeClient
 import com.cefrium.CefriumDownloadClient
 import com.cefrium.CefriumNavigationClient
+import com.cefrium.CefriumNavigationRequest
 import com.cefrium.CefriumPermissionRequest
 import com.cefrium.CefriumRendererTerminationStatus
-import java.io.File
 
 internal fun MainActivity.attachBrowser(
         initialUrl: String,
@@ -34,9 +29,7 @@ internal fun MainActivity.attachBrowser(
         if (!previousBrowserAlreadyClosed && previousWindow != null && previousWindow.browser !== existingBrowser) {
             exitPageFullscreen()
         }
-        if (!previousBrowserAlreadyClosed && previousWindow != null && previousWindow.browser !== existingBrowser &&
-            !hasActiveDownloadForBrowser(previousWindow.browser)
-        ) {
+        if (!previousBrowserAlreadyClosed && previousWindow != null && previousWindow.browser !== existingBrowser) {
             previousWindow.browser.setFocus(false)
             previousWindow.browser.setMediaSessionEnabled(false)
             previousWindow.browser.onPause()
@@ -78,87 +71,6 @@ internal fun MainActivity.attachBrowser(
         instance.setFocus(true)
         instance.setMediaSessionActivity(mediaSessionPendingIntent(windowId))
         instance.setMediaSessionEnabled(true)
-        if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_TEST_DOWNLOAD_PAGE, false)) {
-            instance.addDocumentStartJavaScript(
-                """
-                (() => {
-                    const installDownloadTest = () => {
-                        if (!document.body) return;
-                        document.title = "Download Test";
-                        document.body.replaceChildren();
-                        Object.assign(document.body.style, {
-                            margin: "0",
-                            padding: "0",
-                            background: "#fff",
-                            color: "#202124",
-                            overflow: "hidden"
-                        });
-
-                        const addDownloadButton = (id, label, fileName, mimeType, content, top, height = "45vh") => {
-                            const button = document.createElement("button");
-                            button.id = id;
-                            button.textContent = label;
-                            button.style.cssText = `position:fixed;left:0;width:100vw;top:${'$'}{top};height:${'$'}{height};font-size:20px;background:#f1f3f4;color:#202124;border:2px solid #dadce0;z-index:2147483647;`;
-                            button.addEventListener("click", () => {
-                                const dataUrl = `data:${'$'}{mimeType};charset=utf-8,${'$'}{encodeURIComponent(content)}`;
-                                const link = document.createElement("a");
-                                link.href = dataUrl;
-                                link.download = fileName;
-                                document.body.appendChild(link);
-                                link.click();
-                                link.remove();
-                            });
-                            document.body.appendChild(button);
-                        };
-
-                        addDownloadButton(
-                            "download-file-test",
-                            "Download test file",
-                            "download-test.txt",
-                            "text/plain",
-                            "Browser download integration test\n",
-                            "0",
-                            "30vh"
-                        );
-                        addDownloadButton(
-                            "download-apk-test",
-                            "Download APK test file",
-                            "download-test.apk",
-                            "application/vnd.android.package-archive",
-                            "APK download notification fixture",
-                            "32vh",
-                            "25vh"
-                        );
-                        addDownloadButton(
-                            "download-concurrent-test",
-                            "Download while another file is pending",
-                            "download-concurrent-test.txt",
-                            "text/plain",
-                            "A second download completed while the first was waiting.\n",
-                            "60vh",
-                            "20vh"
-                        );
-                        addDownloadButton(
-                            "download-background-test",
-                            "Background download test",
-                            "download-background-test.txt",
-                            "text/plain",
-                            "This download completed after the Browser task was removed.\n",
-                            "90vh",
-                            "9vh"
-                        );
-                    };
-
-                    if (document.readyState === "loading") {
-                        document.addEventListener("DOMContentLoaded", installDownloadTest, { once: true });
-                    } else {
-                        installDownloadTest();
-                    }
-                })();
-                """.trimIndent(),
-                setOf("*")
-            )
-        }
         if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_TEST_ADBLOCK_PAGE, false)) {
             instance.addDocumentStartJavaScript(
                 """
@@ -222,6 +134,11 @@ internal fun MainActivity.attachBrowser(
         )
 
         instance.setNavigationClient(object : CefriumNavigationClient {
+            override fun onBeforeNavigate(
+                browser: CefriumBrowser,
+                request: CefriumNavigationRequest
+            ): Boolean = openTelegramLink(request.url)
+
             override fun onUrlChanged(browser: CefriumBrowser, url: String) {
                 // Cefrium first reports about:blank while it replaces the initial page with loadHtml's data: document.
                 // Keep the imported-file marker and display URL through both callbacks.
@@ -469,194 +386,53 @@ internal fun MainActivity.attachBrowser(
         })
 
 
-        Log.i(TAG, "DOWNLOAD_HANDLER_REGISTERING")
         instance.setDownloadClient(object : CefriumDownloadClient {
             override fun onBeforeDownload(
                 browser: CefriumBrowser,
                 item: CefriumBrowser.DownloadItem,
                 callback: CefriumBrowser.BeforeDownloadCallback
             ) {
-                Log.i(
-                    TAG,
-                    "DOWNLOAD_BEFORE_CALLBACK id=${item.getId()} suggested=${if (window.incognito) "<private>" else item.getSuggestedName()} " +
-                        "url=${if (window.incognito) "<private>" else item.getUrl()} mimeType=${item.getMimeType()}"
-                )
+                val url = item.getUrl().orEmpty()
                 val suggestedName = item.getSuggestedName().orEmpty()
-                val urlName = Uri.parse(item.getUrl().orEmpty()).lastPathSegment.orEmpty()
                 val mimeType = item.getMimeType().orEmpty()
-                val name = DownloadFileSupport.normalizedName(suggestedName, urlName, mimeType)
-                val downloadId = item.getId()
+                callback.cancel()
 
-                // Android DownloadManager only accepts HTTP(S). Keep data:, blob:, and other
-                // non-HTTP(S) downloads on Browser's existing staging path.
-                if (!window.incognito && DownloadUrlPolicy.usesAndroidDownloadManager(item.getUrl().orEmpty())) {
-                    val existingRecord = downloadRecords[downloadId]
-                    if (existingRecord?.systemDownloadId != null) {
-                        Log.i(
-                            TAG,
-                            "SYSTEM_DOWNLOAD_DUPLICATE_CALLBACK_IGNORED browserId=$downloadId systemId=${existingRecord.systemDownloadId}"
-                        )
-                        callback.cancel()
-                        return
-                    }
-                    val systemName = DownloadFileSupport.uniqueName(
-                        name,
-                        downloadRecords.values.filter { it.id != downloadId }.map { it.name }
-                    )
-                    val record = existingRecord ?: DownloadRecord(
-                        id = downloadId, name = systemName, url = item.getUrl().orEmpty(), path = "",
-                        totalBytes = 0L, receivedBytes = 0L, speedBytesPerSecond = 0L, percent = 0,
-                        complete = false, paused = false, canceled = false, interrupted = false,
-                        updatedAt = System.currentTimeMillis(),
-                        mimeType = DownloadFileSupport.mimeTypeFor(name, mimeType)
-                    )
-                    record.name = systemName
-                    record.url = item.getUrl().orEmpty()
-                    record.mimeType = DownloadFileSupport.mimeTypeFor(systemName, mimeType)
-                    record.updatedAt = System.currentTimeMillis()
-                    // Use cookies from the same Chromium profile that owns this page.
-                    // android.webkit.CookieManager is a separate WebView store and does
-                    // not contain Cefrium's session cookies.
-                    instance.getProfile().getCookieManager().getCookie(record.url) { cookieHeader ->
-                        val systemId = enqueueSystemDownload(record, cookieHeader)
-                        if (systemId == null) {
-                            Log.e(TAG, "SYSTEM_DOWNLOAD_ENQUEUE_FAILED id=" + downloadId)
-                            callback.cancel()
-                            Toast.makeText(
-                                this@attachBrowser,
-                                "Android Download Manager is unavailable or rejected this download",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            return@getCookie
+                if (window.incognito) {
+                    Toast.makeText(
+                        this@attachBrowser,
+                        "Downloads are disabled in private tabs",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return
+                }
+                if (!DownloadUrlPolicy.usesAndroidDownloadManager(url)) {
+                    Toast.makeText(
+                        this@attachBrowser,
+                        "Only HTTP and HTTPS downloads are supported by Android Download Manager",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return
+                }
+
+                runCatching {
+                    // Cefrium owns the page cookies; Android WebView's CookieManager is a separate store.
+                    instance.getProfile().getCookieManager().getCookie(url) { cookieHeader ->
+                        if (!isFinishing && !isDestroyed) {
+                            enqueueSystemDownload(url, suggestedName, mimeType, cookieHeader)
                         }
-                        record.systemDownloadId = systemId
-                        record.path = ""
-                        downloadRecords[downloadId] = record
-                        activeDownloadItems.remove(downloadId)
-                        persistDownloads()
-                        if (showingDownloads) renderDownloads()
-                        Log.i(
-                            TAG,
-                            "SYSTEM_DOWNLOAD_ENQUEUED browserId=" + downloadId +
-                                " systemId=" + systemId + " name=" + name
-                        )
-                        callback.cancel()
                     }
-                    return
-                }
-
-                val otherBrowserDownload = activeDownloadItems.entries.firstOrNull { (activeId, activeItem) ->
-                    activeId != downloadId &&
-                        downloadBrowserOwners[activeId] !== instance &&
-                        !activeItem.isComplete() && !activeItem.isCanceled() && !activeItem.isInterrupted()
-                }
-                if (otherBrowserDownload != null) {
-                    Log.w(
-                        TAG,
-                        "DOWNLOAD_REQUEST_REJECTED id=$downloadId name=${if (window.incognito) "<private>" else name} " +
-                            "reason=another_browser_has_active_download activeId=${otherBrowserDownload.key}"
-                    )
-                    runOnUiThread {
-                        Toast.makeText(
-                            this@attachBrowser,
-                            "A download is already running in another tab. Wait for it to finish.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                    callback.cancel()
-                    return
-                }
-                val stagingDirectory = if (window.incognito) {
-                    privateDownloadStagingDirectory()
-                } else {
-                    publicDownloadStagingDirectory()
-                }
-                if (!stagingDirectory.exists() && !stagingDirectory.mkdirs()) {
-                    Log.e(TAG, "DOWNLOAD_REQUEST_REJECTED id=$downloadId name=${if (window.incognito) "<private>" else name} reason=staging_directory_unavailable")
-                    callback.cancel()
-                    return
-                }
-
-                val target = File(stagingDirectory, "$downloadId-$name")
-                target.delete()
-                downloadStagingFiles[downloadId] = target
-                activeDownloadItems[downloadId] = item
-                downloadBrowserOwners[downloadId] = instance
-                if (window.incognito) privateDownloadIds.add(downloadId)
-                downloadSuggestedNames[downloadId] = name
-                if (!startDownloadKeepAliveService(name, privateMode = window.incognito)) {
-                    activeDownloadItems.remove(downloadId)
-                    downloadBrowserOwners.remove(downloadId)
-                    downloadStagingFiles.remove(downloadId)
-                    downloadSpeedTrackers.remove(downloadId)
-                    privateDownloadIds.remove(downloadId)
-                    downloadSuggestedNames.remove(downloadId)
-                    Log.e(TAG, "DOWNLOAD_REQUEST_REJECTED id=$downloadId name=${if (window.incognito) "<private>" else name} reason=background_service_unavailable")
-                    callback.cancel()
-                    runOnUiThread {
-                        Toast.makeText(this@attachBrowser, "Unable to keep this download running in the background", Toast.LENGTH_LONG).show()
-                    }
-                    return
-                }
-                if (!window.incognito) downloadRecords[downloadId]?.let { record ->
-                    record.name = name
-                    record.url = item.getUrl().orEmpty()
-                    record.mimeType = DownloadFileSupport.mimeTypeFor(name, mimeType)
-                    record.updatedAt = System.currentTimeMillis()
-                    publishDownloadNotification(record)
-                    persistDownloads()
-                    if (showingDownloads) renderDownloads()
-                }
-                Log.i(TAG, "DOWNLOAD_REQUEST_ACCEPTED name=${if (window.incognito) "Private download" else name} id=$downloadId mimeType=${DownloadFileSupport.mimeTypeFor(name, mimeType)} target=${if (window.incognito) "<private>" else target.absolutePath}")
-                if (BuildConfig.DEBUG && name == BACKGROUND_DOWNLOAD_TEST_FILE) {
-                    Log.i(TAG, "DOWNLOAD_BACKGROUND_ALLOW_DELAYED id=$downloadId delayMs=$BACKGROUND_DOWNLOAD_TEST_DELAY_MS")
-                    Handler(Looper.getMainLooper()).postDelayed({
-                        Log.i(TAG, "DOWNLOAD_BACKGROUND_ALLOWING id=$downloadId")
-                        callback.allow(target.absolutePath)
-                    }, BACKGROUND_DOWNLOAD_TEST_DELAY_MS)
-                } else {
-                    callback.allow(target.absolutePath)
+                }.onFailure { error ->
+                    Log.e(TAG, "Unable to read Chromium cookies for system download", error)
+                    Toast.makeText(
+                        this@attachBrowser,
+                        "Android Download Manager could not start this download",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
 
-            override fun onDownloadUpdated(browser: CefriumBrowser, item: CefriumBrowser.DownloadItem) {
-                val path = item.getFullPath().orEmpty()
-                val downloadId = item.getId()
-                val pathName = path.takeIf { it.isNotBlank() }?.let { File(it).name }
-                    ?.removePrefix("$downloadId-")
-                val suggestedName = downloadSuggestedNames[downloadId]
-                    ?: item.getSuggestedName().orEmpty().ifBlank { pathName.orEmpty() }
-                val urlName = Uri.parse(item.getUrl().orEmpty()).lastPathSegment.orEmpty()
-                val mimeType = item.getMimeType().orEmpty()
-                val name = DownloadFileSupport.normalizedName(suggestedName, urlName, mimeType)
-                runOnUiThread {
-                    downloadRecords[downloadId]?.takeIf { it.systemDownloadId != null }?.let { systemRecord ->
-                            syncSystemDownloadRecords()
-                            return@runOnUiThread
-                        }
-                        activeDownloadItems[downloadId] = item
-                        if (item.isComplete() || item.isCanceled() || item.isInterrupted()) {
-                        Log.i(
-                            TAG,
-                            "DOWNLOAD_ITEM_TERMINAL id=$downloadId name=${if (window.incognito) "<private>" else name} complete=${item.isComplete()} " +
-                                "canceled=${item.isCanceled()} interrupted=${item.isInterrupted()} " +
-                                "reason=${item.getInterruption()} path=${if (window.incognito) "<private>" else path}"
-                        )
-                    }
-                    updateDownloadRecord(
-                        downloadId = downloadId,
-                        name = name,
-                        path = path,
-                        percent = item.getPercentComplete().coerceIn(0, 100),
-                        complete = item.isComplete(),
-                        canceled = item.isCanceled(),
-                        mimeType = mimeType
-                    )
-                    maybeStopDownloadKeepAliveService()
-                }
-            }
+            override fun onDownloadUpdated(browser: CefriumBrowser, item: CefriumBrowser.DownloadItem) = Unit
         })
-        Log.i(TAG, "DOWNLOAD_HANDLER_REGISTERED")
 
         if (loadInitialUrl && existingBrowser == null) {
             if (!incognito && savedState != null && initialUrl == lastSuccessfulUrl) {

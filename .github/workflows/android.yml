@@ -1,4 +1,4 @@
-name: Browser Android build and emulator tests
+name: Browser Android ARM64 build and tests
 
 on:
   push:
@@ -9,20 +9,14 @@ on:
 
 permissions:
   contents: read
-  actions: read
-
-env:
-  GIT_CONFIG_COUNT: 1
-  GIT_CONFIG_KEY_0: init.defaultBranch
-  GIT_CONFIG_VALUE_0: main
 
 concurrency:
-  group: browser-android-${{ github.ref }}
+  group: browser-android-arm64-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Build installable Browser APKs
+    name: Build and test ARM64 Browser APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -47,65 +41,41 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash
-          command -v android
           android --sdk="$ANDROID_HOME" sdk install --canary platforms/android-37.0 build-tools/37.0.0 platform-tools
           test -d "$ANDROID_HOME/platforms/android-37.0"
           test -x "$ANDROID_HOME/build-tools/37.0.0/apksigner"
           test -x "$ANDROID_HOME/build-tools/37.0.0/aapt"
 
+      - name: Run ARM64 unit tests and build APK
+        run: gradle --no-daemon clean testArm64DebugUnitTest assembleArm64Debug
 
-      - name: Run unit tests and build installable APKs
-        run: gradle --no-daemon clean testEmulatorDebugUnitTest assembleEmulatorDebug assemblePhoneDebug assembleArm64Debug
-
-      - name: Verify package, version, ABI, and debug signature
+      - name: Verify package, version, ARM64 ABI, and debug signature
         shell: bash
         run: |
           set -euo pipefail
-          PHONE_DEBUG="app/build/outputs/apk/phone/debug/app-phone-debug.apk"
-          ARM64_DEBUG="app/build/outputs/apk/arm64/debug/app-arm64-debug.apk"
-          EMULATOR_DEBUG="app/build/outputs/apk/emulator/debug/app-emulator-debug.apk"
-          test -s "$PHONE_DEBUG"
-          test -s "$ARM64_DEBUG"
-          test -s "$EMULATOR_DEBUG"
-          python3 - "$PHONE_DEBUG" "$ARM64_DEBUG" "$EMULATOR_DEBUG" <<'PY'
+          APK="app/build/outputs/apk/arm64/debug/app-arm64-debug.apk"
+          test -s "$APK"
+          python3 - "$APK" <<'PY'
           import sys
           from zipfile import ZipFile
-
-          expected = {
-              sys.argv[1]: ["armeabi-v7a"],
-              sys.argv[2]: ["arm64-v8a"],
-              sys.argv[3]: ["x86_64"],
-          }
-          for apk, expected_abis in expected.items():
-              with ZipFile(apk) as archive:
-                  abis = sorted({
-                      path.split("/")[1]
-                      for path in archive.namelist()
-                      if path.startswith("lib/") and len(path.split("/")) > 2 and path.endswith(".so")
-                  })
-              if abis != expected_abis:
-                  raise SystemExit(f"{apk}: expected {expected_abis}, found {abis}")
-              print(f"{apk}: verified native ABI {abis}")
+          apk = sys.argv[1]
+          with ZipFile(apk) as archive:
+              abis = sorted({
+                  path.split("/")[1]
+                  for path in archive.namelist()
+                  if path.startswith("lib/") and len(path.split("/")) > 2 and path.endswith(".so")
+              })
+          if abis != ["arm64-v8a"]:
+              raise SystemExit(f"Expected only arm64-v8a, found {abis}")
+          print(f"Verified native ABI: {abis}")
           PY
-          # JDK 25 warns when apksigner's bundled Conscrypt provider loads native code
-          # from the class path. Explicitly grant native access to unnamed modules.
           export JDK_JAVA_OPTIONS="--enable-native-access=ALL-UNNAMED"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$PHONE_DEBUG"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$ARM64_DEBUG"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK"
           unset JDK_JAVA_OPTIONS
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$PHONE_DEBUG" | grep -F "package: name='com.search.browser' versionCode='28' versionName='1.0.29'"
-          cp "$PHONE_DEBUG" Browser-1.0.29-ARM32-TV-Lite-Debug-Signed.apk
-          cp "$ARM64_DEBUG" Browser-1.0.29-ARM64-Debug-Signed.apk
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.search.browser' versionCode='29' versionName='1.0.29'"
+          cp "$APK" Browser-1.0.29-ARM64-Debug-Signed.apk
 
-      - name: Upload installable ARM32 APK
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: Browser-1.0.29-ARM32-TV-Lite-Debug-Signed
-          path: Browser-1.0.29-ARM32-TV-Lite-Debug-Signed.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload installable ARM64 APK
+      - name: Upload ARM64 APK
         uses: actions/upload-artifact@v7.0.2
         with:
           name: Browser-1.0.29-ARM64-Debug-Signed
@@ -113,85 +83,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload emulator APK
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: Browser-1.0.29-x86_64-Emulator-Debug
-          path: app/build/outputs/apk/emulator/debug/app-emulator-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Upload unit-test report
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: Browser-unit-test-report
-          path: app/build/reports/tests/testEmulatorDebugUnitTest/
-          if-no-files-found: warn
-          retention-days: 14
-
-  emulator-test:
-    name: Browser runtime test on Android API ${{ matrix.api-level }}
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - api-level: 30
-          - api-level: 31
-          - api-level: 35
-          - api-level: 36
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7.0.1
-
-      - name: Download emulator APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh run download "$GITHUB_RUN_ID" \
-            --repo "$GITHUB_REPOSITORY" \
-            --name "Browser-1.0.29-x86_64-Emulator-Debug" \
-            --dir "$RUNNER_TEMP/browser-apk"
-
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Start Android Emulator and test Browser
-        uses: reactivecircus/android-emulator-runner@v2.38.0
-        with:
-          api-level: ${{ matrix.api-level }}
-          # API 35 uses AOSP to isolate the Pixel Launcher ANR; role tests use the platform controller.
-          target: ${{ matrix.api-level == 35 && 'default' || 'google_apis' }}
-          arch: x86_64
-          profile: pixel_5
-          force-avd-creation: true
-          # API 35's hosted emulator intermittently inherits unusable host DNS servers.
-          # Android documents -dns-server as the workaround for emulator UnknownHost errors.
-          emulator-options: >-
-            -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-            -no-metrics -no-snapshot -camera-back none -camera-front none
-            ${{ matrix.api-level == 35 && '-dns-server 8.8.8.8,8.8.4.4 -memory 4096' || '' }}
-          pre-emulator-launch-script: |
-            sudo apt-get install -y libx11-dev libx11-xcb-dev
-            mkdir -p "$HOME/.android"
-            touch "$HOME/.android/emu-update-last-check.ini"
-            printf '%s\n' 'Vulkan = on' 'GLDirectMem = on' 'QuickbootFileBacked = off' > "$HOME/.android/advancedFeatures.ini"
-            adb start-server
-          disable-animations: true
-          script: |
-            bash scripts/android/run-browser-emulator-test.sh "$RUNNER_TEMP/browser-apk/app-emulator-debug.apk" "${{ matrix.api-level }}"
-
-      - name: Upload emulator screenshots, Logcat, and report
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: Browser-emulator-API-${{ matrix.api-level }}-${{ github.run_id }}
-          path: artifacts/api-${{ matrix.api-level }}/
+          name: Browser-ARM64-unit-test-report
+          path: app/build/reports/tests/testArm64DebugUnitTest/
           if-no-files-found: warn
           retention-days: 14

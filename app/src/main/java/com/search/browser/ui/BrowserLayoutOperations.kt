@@ -6,14 +6,11 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
-import android.widget.ScrollView
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
@@ -52,34 +49,6 @@ internal fun MainActivity.buildLayout() {
             setBackgroundColor(Color.WHITE)
         }
         content.addView(browserSlot, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-
-        downloadsList = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(22), dp(18), dp(24))
-            setBackgroundColor(COLOR_APP_BACKGROUND)
-        }
-        downloadsPanel = ScrollView(this).apply {
-            visibility = View.GONE
-            isFillViewport = true
-            setBackgroundColor(COLOR_APP_BACKGROUND)
-            addView(downloadsList)
-        }
-        downloadsSwipeRefresh = SwipeRefreshLayout(this).apply {
-            isEnabled = !BuildConfig.TV_LITE
-            visibility = View.GONE
-            setColorSchemeColors(COLOR_ACCENT)
-            setProgressBackgroundColorSchemeColor(COLOR_BORDER)
-            setOnChildScrollUpCallback { _, _ -> downloadsPanel.canScrollVertically(-1) }
-            setOnRefreshListener { refreshDownloads() }
-            addView(downloadsPanel, ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            ))
-        }
-        content.addView(downloadsSwipeRefresh, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
@@ -158,9 +127,6 @@ internal fun MainActivity.buildBottomBar(): View {
                 true
             } else false
         }
-        searchField.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && showingDownloads) showBrowser()
-        }
         searchShell.addView(searchField, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
@@ -172,17 +138,6 @@ internal fun MainActivity.buildBottomBar(): View {
         }
         if (BuildConfig.TV_LITE) shieldButton.visibility = View.GONE
         bar.addView(shieldButton, LinearLayout.LayoutParams(dp(44), dp(54)).apply {
-            marginStart = dp(4)
-        })
-
-        val downloadsButton = createIconButton(
-            R.drawable.ic_download_arrow,
-            "Open downloads",
-            transparentBackground = true
-        ) {
-            toggleDownloads()
-        }
-        bar.addView(downloadsButton, LinearLayout.LayoutParams(dp(44), dp(54)).apply {
             marginStart = dp(4)
         })
 

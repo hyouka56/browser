@@ -86,7 +86,7 @@ jobs:
               raise SystemExit(f"Expected only arm64-v8a, found {abis}")
           print(f"Verified native ABI: {abis}")
           PY
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.search.browser' versionCode='28' versionName='1.0.29'"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.search.browser' versionCode='29' versionName='1.0.29'"
           # JDK 25 warns when apksigner's bundled Conscrypt provider loads native code
           # from the class path. Explicitly grant native access to unnamed modules.
           export JDK_JAVA_OPTIONS="--enable-native-access=ALL-UNNAMED"

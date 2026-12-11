@@ -1,6 +1,5 @@
 package com.search.browser.ui
 
-import com.search.browser.downloads.DownloadKeepAliveService
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Color
@@ -23,51 +22,12 @@ internal fun MainActivity.mediaSessionPendingIntent(windowId: Int): PendingInten
         )
     }
 
-internal fun MainActivity.startDownloadKeepAliveService(name: String, privateMode: Boolean = false): Boolean {
-        val displayName = if (privateMode) "Private download in progress" else name
-        return runCatching {
-            val started = DownloadKeepAliveService.start(this, displayName)
-            if (started) {
-                downloadKeepAliveStarted = true
-                Log.i(TAG, "DOWNLOAD_KEEP_ALIVE_REQUESTED name=$displayName")
-            }
-            started
-        }.onFailure {
-            Log.e(TAG, "DOWNLOAD_KEEP_ALIVE_START_FAILED name=$displayName", it)
-        }.getOrDefault(false)
-    }
-
-internal fun MainActivity.hasActiveDownloadWork(): Boolean =
-        activeDownloadItems.values.any { !it.isComplete() && !it.isCanceled() && !it.isInterrupted() } ||
-            pendingPublicSaveIds.isNotEmpty()
-
-internal fun MainActivity.maybeStopDownloadKeepAliveService() {
-        if (hasActiveDownloadWork()) return
-
-        if (downloadKeepAliveStarted) {
-            DownloadKeepAliveService.stop(this)
-            downloadKeepAliveStarted = false
-            Log.i(TAG, "DOWNLOAD_KEEP_ALIVE_RELEASED")
-        }
-
-        if (activityDestroying && browserCloseDeferredForDownload) {
-            DownloadKeepAliveService.releaseBrowser(this)
-            val retained = browserToCloseAfterDownload
-            runCatching { retained?.close() }
-                .onFailure { Log.e(TAG, "BROWSER_CLOSE_AFTER_DOWNLOAD_FAILED", it) }
-            browserToCloseAfterDownload = null
-            browserCloseDeferredForDownload = false
-            Log.i(TAG, "BROWSER_CLOSED_AFTER_DOWNLOAD")
-        }
-        if (!activityDestroying) downloadBrowserOwners.clear()
-    }
-
 internal fun MainActivity.handleRendererTermination(
         failedBrowser: CefriumBrowser,
         status: CefriumRendererTerminationStatus,
         errorCode: Int
     ) {
-        if (isFinishing || isDestroyed || showingDownloads ||
+        if (isFinishing || isDestroyed ||
             !isBrowserInitialized() || browser !== failedBrowser
         ) return
 
@@ -120,7 +80,7 @@ internal fun MainActivity.isActiveBrowserForDiagnostics(
     }
 
 internal fun MainActivity.captureAndVerifyPage(instance: CefriumBrowser, url: String) {
-        if (activityDestroying || isFinishing || isDestroyed || showingDownloads ||
+        if (activityDestroying || isFinishing || isDestroyed ||
             !isBrowserInitialized() || browser !== instance ||
             browserWindows.none { it.browser === instance }
         ) return
