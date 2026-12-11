@@ -63,10 +63,11 @@ jobs:
           set -euo pipefail
           tag="v1.0.32"
           apk="release/Browser-1.0.32-ARM64-Release-Persistent-Signed.apk"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$apk" release/SHA256SUMS.txt --clobber
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "$apk" release/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$tag" "$apk" release/SHA256SUMS.txt \
+              --repo "$GITHUB_REPOSITORY" \
               --title "Browser v1.0.32 — ARM64 Release" \
               --notes "Persistent release-signed ARM64 build. Includes the desktop viewport clipping fix. APK signature and ARM64 ABI were validated by the source build workflow." \
               --target "$SOURCE_SHA"
