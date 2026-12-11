@@ -42,7 +42,7 @@
 
 ## Desktop-site viewport
 
-Desktop mode applies a non-mobile Chromium viewport sized to the measured browser surface. It does not use the DevTools `scale` image-output parameter to resize the live page. The viewport is applied after desktop navigation completes and is reapplied when an existing desktop tab is attached or the browser surface changes size.
+Desktop mode uses Chromium's native page zoom to fit a 1280-CSS-pixel desktop layout into the measured Android browser surface. Before applying zoom, it clears any stale DevTools device-metrics override and lets Chromium use the real display density. The zoom is recalculated after desktop navigation, when a desktop tab is restored or switched into view, and when the browser surface changes size.
 
 ## Package responsibilities
 

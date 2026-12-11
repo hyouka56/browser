@@ -171,73 +171,48 @@ internal fun MainActivity.applyDesktopPageZoom(target: CefriumBrowser) {
                 } else {
                     Log.w(
                         TAG,
-                        "DESKTOP_VIEWPORT_ZOOM_SKIPPED window=${activeWindow.id} widthPx=$surfaceWidthPx heightPx=$surfaceHeightPx"
+                        "DESKTOP_NATIVE_ZOOM_SKIPPED window=${activeWindow.id} widthPx=$surfaceWidthPx heightPx=$surfaceHeightPx"
                     )
                 }
                 return
             }
 
-            // Match Chromium's desktop viewport to the actual browser surface.
-            // The CDP `scale` parameter scales a resulting view image; it is not a
-            // substitute for sizing the live page viewport and can leave a Surface
-            // browser showing only part of a wider emulated canvas. Keep a 1:1
-            // surface-to-CSS-pixel mapping and let the page scroll when it overflows.
-            val viewport = DesktopViewportPolicy.fromSurface(surfaceWidthPx, surfaceHeightPx)
-                ?: return
-            val deviceMetrics = JSONObject()
-                .put("width", viewport.widthPx)
-                .put("height", viewport.heightPx)
-                .put("screenWidth", viewport.widthPx)
-                .put("screenHeight", viewport.heightPx)
-                .put("deviceScaleFactor", 1.0)
-                .put("mobile", false)
+            val density = resources.displayMetrics.density.toDouble()
+            val zoomLevel = DesktopViewportPolicy.zoomLevelForSurface(surfaceWidthPx, density)
+            if (zoomLevel == null) {
+                Log.w(
+                    TAG,
+                    "DESKTOP_NATIVE_ZOOM_INVALID window=${activeWindow.id} widthPx=$surfaceWidthPx density=$density"
+                )
+                return
+            }
 
-            // Clear any native page zoom left by a previous tab/site before applying
-            // the desktop viewport. setZoomLevel(0) alone does not reset page scale.
-            target.setZoomLevel(0.0)
+            // Remove any previous fixed device-metrics override. Let Chromium use the
+            // real Android display density, then fit the desktop CSS layout using its
+            // native page-zoom setting rather than scaling a clipped output surface.
             target.executeDevToolsMethod(
-                "Emulation.setDeviceMetricsOverride",
-                deviceMetrics.toString()
-            ) metricsCallback@ { success, resultJson ->
+                "Emulation.clearDeviceMetricsOverride",
+                "{}"
+            ) { success, resultJson ->
                 val currentWindow = browserWindows.firstOrNull {
                     it.id == activeWindowId && it.browser === target && it.desktopMode
-                } ?: return@metricsCallback
-                if (success) {
-                    target.executeDevToolsMethod(
-                        "Emulation.resetPageScaleFactor",
-                        "{}"
-                    ) resetCallback@ { resetSuccess, resetResult ->
-                        val stillActive = browserWindows.firstOrNull {
-                            it.id == activeWindowId && it.browser === target && it.desktopMode
-                        } ?: return@resetCallback
-                        target.setZoomLevel(0.0)
-                        Log.i(
-                            TAG,
-                            "DESKTOP_PAGE_SCALE_RESET window=${stillActive.id} success=$resetSuccess result=${resetResult.orEmpty()}"
-                        )
-                        Log.i(
-                            TAG,
-                            "DESKTOP_DEVICE_METRICS_APPLIED window=${stillActive.id} cssWidth=${viewport.widthPx} cssHeight=${viewport.heightPx} deviceScaleFactor=1.0000 outputScale=none mobile=false"
-                        )
-                        Log.i(
-                            TAG,
-                            "DESKTOP_VIEWPORT_APPLIED window=${stillActive.id} surfaceWidthPx=$surfaceWidthPx surfaceHeightPx=$surfaceHeightPx cssViewportWidth=${viewport.widthPx} cssViewportHeight=${viewport.heightPx} deviceScaleFactor=1.0000 outputScale=none zoomLevel=0.0000 pageScaleReset=$resetSuccess"
-                        )
-                    }
-                } else {
-                    // Do not disguise a rejected viewport override with a guessed
-                    // page zoom: it changes CSS layout and can create another crop.
-                    // Keep the normal zoom and report the actual failure instead.
-                    target.setZoomLevel(0.0)
+                } ?: return@executeDevToolsMethod
+                if (!success) {
                     Log.e(
                         TAG,
-                        "DESKTOP_DEVICE_METRICS_FAILED window=${currentWindow.id} result=$resultJson; keeping native page zoom"
+                        "DESKTOP_DEVICE_METRICS_CLEAR_FAILED window=${currentWindow.id} result=$resultJson"
                     )
+                    return@executeDevToolsMethod
                 }
+
+                target.setZoomLevel(zoomLevel)
+                Log.i(
+                    TAG,
+                    "DESKTOP_NATIVE_ZOOM_APPLIED window=${currentWindow.id} surfaceWidthPx=$surfaceWidthPx density=$density defaultCssWidth=${surfaceWidthPx / density} targetCssWidth=${DesktopViewportPolicy.TARGET_DESKTOP_CSS_WIDTH} zoomLevel=$zoomLevel"
+                )
             }
         }
 
-        // The navigation callback normally runs after layout. Keep bounded retries for
-        // restored tabs whose Surface has not been measured yet.
+        // Navigation and tab-restore callbacks may run before the Surface is measured.
         browserSlot.post { applyWhenSurfaceIsReady(0) }
     }

@@ -2,29 +2,44 @@ package com.search.browser.ui
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.pow
 
 class DesktopViewportPolicyTest {
     @Test
-    fun usesTheFullMeasuredSurfaceSizeWithoutAnOversizedCanvas() {
-        val viewport = DesktopViewportPolicy.fromSurface(1080, 2260)
+    fun zoomsOutToFitDesktopCssWidthOnPortraitDisplay() {
+        val zoomLevel = DesktopViewportPolicy.zoomLevelForSurface(1080, 3.0)
 
-        assertEquals(1080, viewport?.widthPx)
-        assertEquals(2260, viewport?.heightPx)
+        assertTrue(zoomLevel != null && zoomLevel < 0.0)
+        assertEquals(
+            (1080.0 / 3.0) / DesktopViewportPolicy.TARGET_DESKTOP_CSS_WIDTH,
+            1.2.pow(zoomLevel!!),
+            1e-9
+        )
     }
 
     @Test
-    fun tracksLandscapeSurfaceDimensions() {
-        val viewport = DesktopViewportPolicy.fromSurface(2260, 1080)
+    fun landscapeDisplayNeedsLessZoomOutThanPortrait() {
+        val portrait = DesktopViewportPolicy.zoomLevelForSurface(1080, 3.0)!!
+        val landscape = DesktopViewportPolicy.zoomLevelForSurface(2400, 3.0)!!
 
-        assertEquals(2260, viewport?.widthPx)
-        assertEquals(1080, viewport?.heightPx)
+        assertTrue(landscape > portrait)
+        assertTrue(landscape < 0.0)
     }
 
     @Test
-    fun rejectsUnmeasuredSurfaceDimensions() {
-        assertNull(DesktopViewportPolicy.fromSurface(0, 2260))
-        assertNull(DesktopViewportPolicy.fromSurface(1080, 0))
-        assertNull(DesktopViewportPolicy.fromSurface(-1, 2260))
+    fun doesNotZoomInWhenDisplayIsAlreadyWideEnough() {
+        assertEquals(0.0, DesktopViewportPolicy.zoomLevelForSurface(3840, 3.0)!!, 0.0)
+    }
+
+    @Test
+    fun rejectsInvalidSurfaceWidthOrDensity() {
+        assertNull(DesktopViewportPolicy.zoomLevelForSurface(0, 3.0))
+        assertNull(DesktopViewportPolicy.zoomLevelForSurface(-1, 3.0))
+        assertNull(DesktopViewportPolicy.zoomLevelForSurface(1080, 0.0))
+        assertNull(DesktopViewportPolicy.zoomLevelForSurface(1080, -1.0))
+        assertNull(DesktopViewportPolicy.zoomLevelForSurface(1080, Double.NaN))
+        assertNull(DesktopViewportPolicy.zoomLevelForSurface(1080, Double.POSITIVE_INFINITY))
     }
 }
