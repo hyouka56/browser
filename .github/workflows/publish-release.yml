@@ -1,0 +1,73 @@
+name: Publish Browser Android Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful ARM64 release build run ID
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Publish verified ARM64 APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate source workflow run
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}")"
+          test "$(jq -r '.status' <<<"$run_json")" = "completed"
+          test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
+          test "$(jq -r '.head_branch' <<<"$run_json")" = "main"
+          test "$(jq -r '.path' <<<"$run_json")" = ".github/workflows/release-arm64.yml"
+          echo "source_sha=$(jq -r '.head_sha' <<<"$run_json")" >> "$GITHUB_OUTPUT"
+
+      - name: Download signed APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Browser-1.0.32-ARM64-Release-Persistent-Signed
+          path: release
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Validate APK and signing report
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="release/Browser-1.0.32-ARM64-Release-Persistent-Signed.apk"
+          report="release/release-signature.txt"
+          test -s "$apk"
+          test -s "$report"
+          grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" "$report"
+          grep -F "certificate SHA-256 digest: f40f51d8452a5c54d5251f53c3a550680091959fc547387c9ad2407e01f3ae95" "$report"
+          grep -F "key size (bits): 4096" "$report"
+          unzip -Z1 "$apk" | grep -Fx "lib/arm64-v8a/libcef.so"
+          sha256sum "$apk" | tee release/SHA256SUMS.txt
+
+      - name: Create or update GitHub release and upload APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v1.0.32"
+          apk="release/Browser-1.0.32-ARM64-Release-Persistent-Signed.apk"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$apk" release/SHA256SUMS.txt --clobber
+          else
+            gh release create "$tag" "$apk" release/SHA256SUMS.txt \
+              --title "Browser v1.0.32 — ARM64 Release" \
+              --notes "Persistent release-signed ARM64 build. Includes the desktop viewport clipping fix. APK signature and ARM64 ABI were validated by the source build workflow." \
+              --target "$SOURCE_SHA"
+          fi
