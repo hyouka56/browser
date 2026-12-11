@@ -80,7 +80,6 @@ internal fun MainActivity.switchWindow(windowId: Int) {
         updateWindowsButton()
         updateShieldButton()
         updateDesktopSiteButton()
-        if (target.desktopMode) applyDesktopPageZoom(target.browser)
     }
 
 internal fun MainActivity.closeWindow(windowId: Int, closeBrowser: Boolean = true) {

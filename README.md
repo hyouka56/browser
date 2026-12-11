@@ -1,11 +1,11 @@
 # Browser — Chromium Android browser
 
-Browser embeds Chromium through Cefrium 0.21.0 (Chromium 156.0.8078.96). The project uses a native Chromium surface, readable dark app chrome without recoloring websites, popup tabs, per-site permission prompts, fullscreen media, system media controls, and Android-managed downloads.
+Browser embeds Chromium through Cefrium 0.23.0 (Chromium 158.0.8127.18). The project uses a native Chromium surface, readable dark app chrome without recoloring websites, popup tabs, per-site permission prompts, fullscreen media, system media controls, and Android-managed downloads.
 
 ## Rendering engine
 
-- Embedded engine: Cefrium 0.21.0
-- Chromium version: 156.0.8078.96
+- Embedded engine: Cefrium 0.23.0
+- Chromium version: 158.0.8127.18
 - Minimum Android API: 29
 - Target Android API: 36
 - Supported native ABI: `arm64-v8a` only

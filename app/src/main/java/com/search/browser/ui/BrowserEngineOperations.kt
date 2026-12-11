@@ -132,7 +132,6 @@ internal fun MainActivity.attachBrowser(
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
-        if (window.desktopMode && !loadInitialUrl) applyDesktopPageZoom(instance)
 
         instance.setNavigationClient(object : CefriumNavigationClient {
             override fun onBeforeNavigate(
@@ -191,9 +190,6 @@ internal fun MainActivity.attachBrowser(
                                 Log.w(TAG, "MOBILE_USER_AGENT_BASELINE_INVALID window=$windowId")
                             }
                         }
-                    }
-                    if (isActiveWindow && window.desktopMode && isSupportedWebUrl(pageUrl)) {
-                        applyDesktopPageZoom(instance)
                     }
                     val isLocalHtmlNavigation = window.localHtmlDisplayName != null &&
                         (pageUrl == "about:blank" || pageUrl.startsWith("data:"))

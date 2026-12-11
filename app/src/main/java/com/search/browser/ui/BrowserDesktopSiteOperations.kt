@@ -1,11 +1,10 @@
 package com.search.browser.ui
 
-import android.os.Build
 import android.util.Log
 import android.widget.Toast
 import com.cefrium.CefriumBrowser
-import org.json.JSONArray
-import org.json.JSONObject
+import com.cefrium.CefriumExperimental
+import com.cefrium.CefriumUserAgentMetadata
 
 internal fun MainActivity.updateWindowsButton() {
         if (!isWindowsButtonInitialized()) return
@@ -65,154 +64,36 @@ internal fun MainActivity.toggleDesktopSite() {
         Log.i(TAG, "DESKTOP_SITE_MODE window=${activeWindow.id} enabled=$enabled url=$currentUrl")
     }
 
+@OptIn(CefriumExperimental::class)
 internal fun MainActivity.applyDesktopSiteSettings(target: CefriumBrowser, enabled: Boolean) {
+        val activeWindow = browserWindows.firstOrNull { it.browser === target }
         if (enabled) {
-            target.setUserAgentOverride(DESKTOP_USER_AGENT)
-            val brandVersions = JSONArray()
-                .put(JSONObject().put("brand", "Chromium").put("version", DESKTOP_CHROME_MAJOR))
-            val fullBrandVersions = JSONArray()
-                .put(JSONObject().put("brand", "Chromium").put("version", DESKTOP_CHROME_VERSION))
-            val userAgentMetadata = JSONObject()
-                .put("brands", brandVersions)
-                .put("fullVersionList", fullBrandVersions)
-                .put("platform", "Windows")
-                .put("platformVersion", "10.0.0")
-                .put("architecture", "x86")
-                .put("model", "")
-                .put("mobile", false)
-                .put("bitness", "64")
-                .put("wow64", false)
-            val userAgentParams = JSONObject()
-                .put("userAgent", DESKTOP_USER_AGENT)
-                .put("platform", "Win32")
-                .put("userAgentMetadata", userAgentMetadata)
-            target.executeDevToolsMethod(
-                "Emulation.setUserAgentOverride",
-                userAgentParams.toString(),
-                null
-            )
+            val desktopMetadata = CefriumUserAgentMetadata.Builder()
+                .addBrand("Chromium", DESKTOP_CHROME_VERSION)
+                .setFullVersion(DESKTOP_CHROME_VERSION)
+                .setPlatform("Windows")
+                .setPlatformVersion("10.0.0")
+                .setArchitecture("x86")
+                .setModel("")
+                .setMobile(false)
+                .setBitness("64")
+                .addFormFactor("Desktop")
+                .build()
+            target.setUserAgentOverride(DESKTOP_USER_AGENT, desktopMetadata)
+            target.setZoomLevel(0.0)
+            Log.i(TAG, "DESKTOP_BROWSER_UA_APPLIED window=${activeWindow?.id ?: -1} platform=Windows mobile=false formFactor=Desktop")
         } else {
-            // Restore the physical Android viewport and device scale before reloading.
-            target.executeDevToolsMethod(
-                "Emulation.clearDeviceMetricsOverride",
-                "{}"
-            ) { success, resultJson ->
-                val activeWindow = browserWindows.firstOrNull { it.browser === target }
-                if (success) {
-                    Log.i(TAG, "MOBILE_DEVICE_METRICS_RESTORED window=${activeWindow?.id ?: -1}")
-                } else {
-                    Log.e(TAG, "MOBILE_DEVICE_METRICS_RESTORE_FAILED window=${activeWindow?.id ?: -1} result=$resultJson")
-                }
-            }
-            // Restore Chromium's default mobile scale and user agent before reloading.
-            target.setUserAgentOverride(null)
-            val activeWindow = browserWindows.firstOrNull { it.browser === target }
             val mobileUserAgent = activeWindow?.mobileUserAgent
             if (mobileUserAgent.isNullOrBlank()) {
-                // Do not silently preserve a desktop override if the per-tab Android
-                // baseline was not captured. The emulator test asserts this path is not used.
-                target.executeDevToolsMethod(
-                    "Emulation.setUserAgentOverride",
-                    JSONObject().put("userAgent", "").toString(),
-                    null
-                )
-                Log.e(TAG, "MOBILE_USER_AGENT_BASELINE_MISSING window=${activeWindow?.id ?: -1}")
+                target.setUserAgentOverride(null)
+                Log.i(TAG, "MOBILE_BROWSER_UA_RESET window=${activeWindow?.id ?: -1} source=engine_default")
             } else {
-                val versionParts = Build.VERSION.RELEASE.orEmpty().split(".")
-                val platformVersion = when (versionParts.size) {
-                    0 -> "0.0.0"
-                    1 -> "${versionParts[0]}.0.0"
-                    2 -> "${versionParts[0]}.${versionParts[1]}.0"
-                    else -> versionParts.take(3).joinToString(".")
-                }
-                val primaryAbi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
-                val architecture = when {
-                    primaryAbi.contains("x86", ignoreCase = true) -> "x86"
-                    else -> "arm"
-                }
-                val bitness = if (primaryAbi.contains("64")) "64" else "32"
-                val mobileMetadata = JSONObject()
-                    .put("platform", "Android")
-                    .put("platformVersion", platformVersion)
-                    .put("architecture", architecture)
-                    .put("model", Build.MODEL.orEmpty())
-                    .put("mobile", true)
-                    .put("bitness", bitness)
-                    .put("wow64", false)
-                val mobileParams = JSONObject()
-                    .put("userAgent", mobileUserAgent)
-                    .put("platform", "Android")
-                    .put("userAgentMetadata", mobileMetadata)
-                target.executeDevToolsMethod(
-                    "Emulation.setUserAgentOverride",
-                    mobileParams.toString(),
-                    null
+                target.setUserAgentOverride(
+                    mobileUserAgent,
+                    CefriumUserAgentMetadata.engineDefault()
                 )
-                Log.i(
-                    TAG,
-                    "MOBILE_USER_AGENT_OVERRIDE_RESTORED window=${activeWindow.id} platform=Android platformVersion=$platformVersion architecture=$architecture bitness=$bitness mobile=true"
-                )
+                Log.i(TAG, "MOBILE_BROWSER_UA_RESTORED window=${activeWindow.id} source=engine_default_hints")
             }
             target.setZoomLevel(0.0)
-            Log.i(TAG, "MOBILE_VIEWPORT_ZOOM_RESET window=${activeWindow?.id ?: -1}")
         }
-    }
-
-internal fun MainActivity.applyDesktopPageZoom(target: CefriumBrowser) {
-        fun applyWhenSurfaceIsReady(attempt: Int) {
-            val activeWindow = browserWindows.firstOrNull {
-                it.id == activeWindowId && it.browser === target && it.desktopMode
-            } ?: return
-            val surfaceWidthPx = browserSlot.width
-            val surfaceHeightPx = browserSlot.height
-            if (surfaceWidthPx <= 0 || surfaceHeightPx <= 0) {
-                if (attempt < 8) {
-                    browserSlot.postDelayed({ applyWhenSurfaceIsReady(attempt + 1) }, 100L)
-                } else {
-                    Log.w(
-                        TAG,
-                        "DESKTOP_NATIVE_ZOOM_SKIPPED window=${activeWindow.id} widthPx=$surfaceWidthPx heightPx=$surfaceHeightPx"
-                    )
-                }
-                return
-            }
-
-            val density = resources.displayMetrics.density.toDouble()
-            val zoomLevel = DesktopViewportPolicy.zoomLevelForSurface(surfaceWidthPx, density)
-            if (zoomLevel == null) {
-                Log.w(
-                    TAG,
-                    "DESKTOP_NATIVE_ZOOM_INVALID window=${activeWindow.id} widthPx=$surfaceWidthPx density=$density"
-                )
-                return
-            }
-
-            // Remove any previous fixed device-metrics override. Let Chromium use the
-            // real Android display density, then fit the desktop CSS layout using its
-            // native page-zoom setting rather than scaling a clipped output surface.
-            target.executeDevToolsMethod(
-                "Emulation.clearDeviceMetricsOverride",
-                "{}"
-            ) { success, resultJson ->
-                val currentWindow = browserWindows.firstOrNull {
-                    it.id == activeWindowId && it.browser === target && it.desktopMode
-                } ?: return@executeDevToolsMethod
-                if (!success) {
-                    Log.e(
-                        TAG,
-                        "DESKTOP_DEVICE_METRICS_CLEAR_FAILED window=${currentWindow.id} result=$resultJson"
-                    )
-                    return@executeDevToolsMethod
-                }
-
-                target.setZoomLevel(zoomLevel)
-                Log.i(
-                    TAG,
-                    "DESKTOP_NATIVE_ZOOM_APPLIED window=${currentWindow.id} surfaceWidthPx=$surfaceWidthPx density=$density defaultCssWidth=${surfaceWidthPx / density} targetCssWidth=${DesktopViewportPolicy.TARGET_DESKTOP_CSS_WIDTH} zoomLevel=$zoomLevel"
-                )
-            }
-        }
-
-        // Navigation and tab-restore callbacks may run before the Surface is measured.
-        browserSlot.post { applyWhenSurfaceIsReady(0) }
     }

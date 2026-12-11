@@ -33,7 +33,7 @@
 │           ├── BrowserAppProcessTest.kt
 │           ├── browser/               # Tests for browser helpers
 │           ├── downloads/             # Tests for system-download request helpers
-│           └── ui/                    # Telegram link and desktop viewport policy tests
+│           └── ui/                    # UI behavior tests
 ├── docs/                              # Maintainer and architecture notes
 ├── build.gradle.kts                  # Root Gradle plugin declarations
 ├── gradle.properties                 # Gradle runtime settings
@@ -42,7 +42,7 @@
 
 ## Desktop-site viewport
 
-Desktop mode uses Chromium's native page zoom to fit a 1280-CSS-pixel desktop layout into the measured Android browser surface. Before applying zoom, it clears any stale DevTools device-metrics override and lets Chromium use the real display density. The zoom is recalculated after desktop navigation, when a desktop tab is restored or switched into view, and when the browser surface changes size.
+Desktop-site mode uses Cefrium's browser-level User-Agent override together with desktop User-Agent Client Hints (`mobile=false`, `formFactor=Desktop`). Chromium can then apply Android's native desktop-site navigation and viewport behavior. The browser surface stays matched to the Android view: the app does not emulate a fixed device-metrics viewport or calculate synthetic page zoom from the physical screen size.
 
 ## Package responsibilities
 

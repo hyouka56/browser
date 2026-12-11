@@ -1,6 +1,6 @@
 plugins {
     id("com.android.application")
-    id("com.cefrium") version "0.21.0"
+    id("com.cefrium") version "0.23.0"
 }
 
 android {
@@ -63,7 +63,7 @@ android {
 
 dependencies {
     implementation("androidx.activity:activity:1.13.0")
-    implementation("com.cefrium:cefrium-sdk:0.21.0")
+    implementation("com.cefrium:cefrium-sdk:0.23.0")
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("androidx.mediarouter:mediarouter:1.8.1")
     implementation("androidx.core:core:1.19.1")
