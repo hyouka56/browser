@@ -132,6 +132,7 @@ internal fun MainActivity.attachBrowser(
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
+        if (window.desktopMode && !loadInitialUrl) applyDesktopPageZoom(instance)
 
         instance.setNavigationClient(object : CefriumNavigationClient {
             override fun onBeforeNavigate(

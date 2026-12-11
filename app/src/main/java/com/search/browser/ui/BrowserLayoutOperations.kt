@@ -47,6 +47,14 @@ internal fun MainActivity.buildLayout() {
         // Let Cefrium own browser gestures. Its native refresh only fires at the web-page top.
         browserSlot = FrameLayout(this).apply {
             setBackgroundColor(Color.WHITE)
+            addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                val sizeChanged = (right - left) != (oldRight - oldLeft) ||
+                    (bottom - top) != (oldBottom - oldTop)
+                if (sizeChanged) {
+                    browserWindows.firstOrNull { it.id == activeWindowId && it.desktopMode }
+                        ?.let { window -> applyDesktopPageZoom(window.browser) }
+                }
+            }
         }
         content.addView(browserSlot, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
