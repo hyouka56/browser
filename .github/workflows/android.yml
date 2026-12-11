@@ -72,14 +72,14 @@ jobs:
           export JDK_JAVA_OPTIONS="--enable-native-access=ALL-UNNAMED"
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK"
           unset JDK_JAVA_OPTIONS
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.search.browser' versionCode='29' versionName='1.0.29'"
-          cp "$APK" Browser-1.0.29-ARM64-Debug-Signed.apk
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.search.browser' versionCode='30' versionName='1.0.30'"
+          cp "$APK" Browser-1.0.30-ARM64-Debug-Signed.apk
 
       - name: Upload ARM64 APK
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: Browser-1.0.29-ARM64-Debug-Signed
-          path: Browser-1.0.29-ARM64-Debug-Signed.apk
+          name: Browser-1.0.30-ARM64-Debug-Signed
+          path: Browser-1.0.30-ARM64-Debug-Signed.apk
           if-no-files-found: error
           retention-days: 14
 
