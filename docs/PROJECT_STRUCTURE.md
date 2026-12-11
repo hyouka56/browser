@@ -26,13 +26,14 @@
 │       │   │       ├── AndroidSystemDownloadOperations.kt
 │       │   │       ├── TelegramLinkOperations.kt
 │       │   │       ├── BrowserViewHelpers.kt
+│       │   │       ├── AdBlockSitePolicy.kt
 │       │   │       └── BrowserConstants.kt
 │       │   └── res/                   # Android drawables and values
 │       └── test/java/com/search/browser/
 │           ├── BrowserAppProcessTest.kt
 │           ├── browser/               # Tests for browser helpers
 │           ├── downloads/             # Tests for system-download request helpers
-│           └── ui/                    # Telegram link classification tests
+│           └── ui/                    # Telegram link and ad-block site policy tests
 ├── docs/                              # Maintainer and architecture notes
 ├── build.gradle.kts                  # Root Gradle plugin declarations
 ├── gradle.properties                 # Gradle runtime settings
@@ -44,7 +45,7 @@
 - `com.search.browser`: Android application bootstrap. Keep process-wide startup here; do not place feature logic in `BrowserApp`.
 - `com.search.browser.browser`: small, reusable browser-domain helpers such as address normalization, tab labels, and local HTML document checks.
 - `com.search.browser.downloads`: small policies for validating HTTP(S) download URLs and preparing safe names/MIME types. The actual transfer, notification and file destination belong to Android `DownloadManager`; the app does not mirror its state.
-- `com.search.browser.ui`: `MainActivity` owns the Android lifecycle and Activity state. Feature-specific operations are grouped into same-package `MainActivity` extension files for Chromium setup/renderer recovery, layout, desktop mode, permissions, windows, system downloads and Telegram app links. The extensions deliberately keep the existing Activity as the lifecycle owner; their `internal` visibility is module-scoped, not a public app API.
+- `com.search.browser.ui`: `MainActivity` owns the Android lifecycle and Activity state. Feature-specific operations are grouped into same-package `MainActivity` extension files for Chromium setup/renderer recovery, layout, desktop mode, permissions, windows, system downloads, Telegram app links, and per-site ad-block exceptions. `AdBlockSitePolicy` keeps URL-to-host parsing and exception toggling independently testable. The extensions deliberately keep the existing Activity as the lifecycle owner; their `internal` visibility is module-scoped, not a public app API.
 
 ## Adding or upgrading a feature
 

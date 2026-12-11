@@ -35,6 +35,15 @@ internal fun MainActivity.attachBrowser(
             previousWindow.browser.onPause()
         }
         val instance = existingBrowser ?: CefriumBrowser.createWithSurface(this, incognito)
+        val siteExceptions = if (incognito) {
+            incognitoAdBlockExceptions.toSet()
+        } else {
+            preferences.getStringSet(KEY_AD_BLOCK_EXCEPTIONS, emptySet()).orEmpty()
+        }
+        runCatching {
+            val applied = instance.getProfile().setAdBlockExceptions(siteExceptions)
+            Log.i(TAG, "AD_BLOCK_SITE_EXCEPTIONS_APPLIED incognito=$incognito count=${siteExceptions.size} success=$applied")
+        }.onFailure { Log.w(TAG, "Unable to apply ad-block site exceptions", it) }
         val displayUrl = existingBrowser?.getUrl()?.takeIf(this::isSupportedWebUrl) ?: initialUrl
         // Native pull-to-refresh triggers only after a downward overscroll at the page top.
         instance.setPullToRefreshEnabled(!BuildConfig.TV_LITE)

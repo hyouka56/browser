@@ -64,6 +64,7 @@ class MainActivity : AppCompatActivity() {
     internal val preferences by lazy { getSharedPreferences(PREFERENCES, MODE_PRIVATE) }
     internal var adBlockingEnabled = true
     internal var adBlockTestWindowCreated = false
+    internal val incognitoAdBlockExceptions = linkedSetOf<String>()
     internal var pageFullscreen = false
     internal var pendingWebPermission: PendingWebPermission? = null
     internal var permissionPrompt: AlertDialog? = null
