@@ -28,15 +28,10 @@ internal fun MainActivity.openTelegramLink(url: String): Boolean {
     val isTelegramScheme = uri.scheme.equals("tg", ignoreCase = true)
     val intent = Intent(Intent.ACTION_VIEW, uri).apply {
         addCategory(Intent.CATEGORY_BROWSABLE)
-        setPackage("org.telegram.messenger")
     }
-    if (intent.resolveActivity(packageManager) == null) {
-        if (isTelegramScheme) {
-            Toast.makeText(this, "Telegram is not installed", Toast.LENGTH_LONG).show()
-            return true
-        }
-        return false
-    }
+
+    // Keep the intent implicit: Android can route it to Nekogram or any other
+    // installed Telegram-compatible client that registered this link type.
     return runCatching {
         startActivity(intent)
         true
