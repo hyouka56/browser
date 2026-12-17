@@ -430,7 +430,9 @@ internal fun MainActivity.attachBrowser(
                 }
             }
 
-            override fun onDownloadUpdated(browser: CefriumBrowser, item: CefriumBrowser.DownloadItem) = Unit
+            override fun onDownloadUpdated(browser: CefriumBrowser, item: CefriumBrowser.DownloadItem) {
+                if (item.isComplete) publishEngineDownload(item)
+            }
         })
 
         if (loadInitialUrl && existingBrowser == null) {

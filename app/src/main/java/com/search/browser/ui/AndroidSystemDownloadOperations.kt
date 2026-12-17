@@ -1,9 +1,13 @@
 package com.search.browser.ui
 
 import android.app.DownloadManager
+import android.content.ContentValues
 import android.net.Uri
 import android.os.Environment
+import android.provider.MediaStore
 import android.util.Log
+import com.cefrium.CefriumBrowser
+import java.io.File
 import android.webkit.WebSettings
 import android.widget.Toast
 import com.search.browser.downloads.DownloadFileSupport
@@ -47,4 +51,45 @@ internal fun MainActivity.enqueueSystemDownload(
             }
         }
     }
+}
+
+
+internal fun MainActivity.publishEngineDownload(item: CefriumBrowser.DownloadItem) {
+    if (!item.isComplete) return
+    val source = File(item.getFullPath())
+    if (!source.isFile) return
+
+    val appContext = applicationContext
+    Thread({
+        var destination: Uri? = null
+        try {
+            val name = DownloadFileSupport.normalizedName(
+                item.getSuggestedName(),
+                source.name,
+                item.getMimeType()
+            )
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.MIME_TYPE, DownloadFileSupport.mimeTypeFor(name, item.getMimeType()))
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            destination = appContext.contentResolver.insert(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                values
+            ) ?: throw IllegalStateException("Unable to create Downloads entry")
+
+            appContext.contentResolver.openOutputStream(destination, "w")?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: throw IllegalStateException("Unable to open Downloads output")
+
+            val ready = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+            appContext.contentResolver.update(destination, ready, null, null)
+            source.delete()
+            Log.i(TAG, "ENGINE_DOWNLOAD_PUBLISHED name=$name")
+        } catch (error: Exception) {
+            destination?.let { runCatching { appContext.contentResolver.delete(it, null, null) } }
+            Log.e(TAG, "ENGINE_DOWNLOAD_PUBLISH_ERROR", error)
+        }
+    }, "browser-download-publish").start()
 }
