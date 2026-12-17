@@ -406,7 +406,7 @@ internal fun MainActivity.attachBrowser(
                     // Blob/data URLs and POST responses cannot be replayed by Android DownloadManager.
                     // Let Chromium save them under the suggested name in the app's Downloads directory.
                     callback.allow(null)
-                    Log.i(TAG, "ENGINE_DOWNLOAD_ALLOWED method=${item.getMethod()} scheme=${runCatching { Uri.parse(url).scheme }.getOrNull()}")
+                    Log.i(TAG, "ENGINE_DOWNLOAD_ALLOWED method=${item.getMethod()} urlScheme=${url.substringBefore(':', "").lowercase()}")
                     return
                 }
 
