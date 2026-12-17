@@ -392,9 +392,9 @@ internal fun MainActivity.attachBrowser(
                 val url = item.getUrl().orEmpty()
                 val suggestedName = item.getSuggestedName().orEmpty()
                 val mimeType = item.getMimeType().orEmpty()
-                callback.cancel()
 
                 if (window.incognito) {
+                    callback.cancel()
                     Toast.makeText(
                         this@attachBrowser,
                         "Downloads are disabled in private tabs",
@@ -402,14 +402,16 @@ internal fun MainActivity.attachBrowser(
                     ).show()
                     return
                 }
-                if (!DownloadUrlPolicy.usesAndroidDownloadManager(url)) {
-                    Toast.makeText(
-                        this@attachBrowser,
-                        "Only HTTP and HTTPS downloads are supported by Android Download Manager",
-                        Toast.LENGTH_LONG
-                    ).show()
+                if (!DownloadUrlPolicy.usesAndroidDownloadManager(url, item.getMethod())) {
+                    // Blob/data URLs and POST responses cannot be replayed by Android DownloadManager.
+                    // Let Chromium save them under the suggested name in the app's Downloads directory.
+                    callback.allow(null)
+                    Log.i(TAG, "ENGINE_DOWNLOAD_ALLOWED method=${item.getMethod()} scheme=${runCatching { Uri.parse(url).scheme }.getOrNull()}")
                     return
                 }
+
+                // Android DownloadManager will issue its own GET request using the page's cookies.
+                callback.cancel()
 
                 runCatching {
                     // Cefrium owns the page cookies; Android WebView's CookieManager is a separate store.
