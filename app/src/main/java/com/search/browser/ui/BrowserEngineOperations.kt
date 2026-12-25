@@ -1,7 +1,6 @@
 package com.search.browser.ui
 
 import com.search.browser.BuildConfig
-import com.search.browser.downloads.DownloadUrlPolicy
 import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
@@ -390,9 +389,6 @@ internal fun MainActivity.attachBrowser(
                 callback: CefriumBrowser.BeforeDownloadCallback
             ) {
                 val url = item.getUrl().orEmpty()
-                val suggestedName = item.getSuggestedName().orEmpty()
-                val mimeType = item.getMimeType().orEmpty()
-
                 if (window.incognito) {
                     callback.cancel()
                     Toast.makeText(
@@ -402,36 +398,29 @@ internal fun MainActivity.attachBrowser(
                     ).show()
                     return
                 }
-                if (!DownloadUrlPolicy.usesAndroidDownloadManager(url, item.getMethod())) {
-                    // Blob/data URLs and POST responses cannot be replayed by Android DownloadManager.
-                    // Let Chromium save them under the suggested name in the app's Downloads directory.
-                    callback.allow(null)
-                    Log.i(TAG, "ENGINE_DOWNLOAD_ALLOWED method=${item.getMethod()} urlScheme=${url.substringBefore(':', "").lowercase()}")
-                    return
-                }
-
-                // Android DownloadManager will issue its own GET request using the page's cookies.
-                callback.cancel()
-
-                runCatching {
-                    // Cefrium owns the page cookies; Android WebView's CookieManager is a separate store.
-                    instance.getProfile().getCookieManager().getCookie(url) { cookieHeader ->
-                        if (!isFinishing && !isDestroyed) {
-                            enqueueSystemDownload(url, suggestedName, mimeType, cookieHeader)
-                        }
-                    }
-                }.onFailure { error ->
-                    Log.e(TAG, "Unable to read Chromium cookies for system download", error)
-                    Toast.makeText(
-                        this@attachBrowser,
-                        "Android Download Manager could not start this download",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+                // Keep the original Chromium request. Replaying it through Android DownloadManager
+                // loses request context such as Referer and can make protected downloads fail.
+                // Cefrium handles GET, POST, Blob and Data downloads through the same profile.
+                callback.allow(null)
+                Log.i(
+                    TAG,
+                    "ENGINE_DOWNLOAD_ALLOWED method=${item.getMethod()} urlScheme=${url.substringBefore(':', "").lowercase()}"
+                )
             }
 
             override fun onDownloadUpdated(browser: CefriumBrowser, item: CefriumBrowser.DownloadItem) {
-                if (item.isComplete) publishEngineDownload(item)
+                when {
+                    item.isComplete -> publishEngineDownload(item)
+                    item.isInterrupted -> {
+                        if (!isFinishing && !isDestroyed) {
+                            Toast.makeText(
+                                this@attachBrowser,
+                                "تعذر التحميل",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
             }
         })
 
