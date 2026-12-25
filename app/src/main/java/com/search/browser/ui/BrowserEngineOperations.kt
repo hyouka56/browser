@@ -389,9 +389,6 @@ internal fun MainActivity.attachBrowser(
                 callback: CefriumBrowser.BeforeDownloadCallback
             ) {
                 val url = item.getUrl().orEmpty()
-                val suggestedName = item.getSuggestedName().orEmpty()
-                val mimeType = item.getMimeType().orEmpty()
-
                 if (window.incognito) {
                     callback.cancel()
                     Toast.makeText(
@@ -412,7 +409,22 @@ internal fun MainActivity.attachBrowser(
             }
 
             override fun onDownloadUpdated(browser: CefriumBrowser, item: CefriumBrowser.DownloadItem) {
-                if (item.isComplete) publishEngineDownload(item)
+                when {
+                    item.isComplete -> publishEngineDownload(item)
+                    item.isInterrupted -> {
+                        Log.e(
+                            TAG,
+                            "ENGINE_DOWNLOAD_INTERRUPTED id=${item.getId()} received=${item.getReceivedBytes()} total=${item.getTotalBytes()}"
+                        )
+                        if (!isFinishing && !isDestroyed) {
+                            Toast.makeText(
+                                this@attachBrowser,
+                                "Download failed. Check the connection or available storage and retry.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
             }
         })
 
