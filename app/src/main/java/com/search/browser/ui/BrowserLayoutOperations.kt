@@ -151,6 +151,18 @@ internal fun MainActivity.buildBottomBar(): View {
             marginStart = dp(4)
         })
 
+        val downloads = textView("↓", 18f, COLOR_TEXT_PRIMARY, bold = true).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Downloads"
+            isFocusable = true
+            background = roundedBackground(COLOR_SURFACE, dp(14))
+            setOnClickListener { showDownloadsDialog() }
+        }
+        downloadsButton = downloads
+        bar.addView(downloads, LinearLayout.LayoutParams(dp(40), dp(54)).apply {
+            marginStart = dp(4)
+        })
+
         windowsButton = textView("1", 16f, COLOR_TEXT_PRIMARY, bold = true).apply {
             gravity = Gravity.CENTER
             contentDescription = "Show all windows"

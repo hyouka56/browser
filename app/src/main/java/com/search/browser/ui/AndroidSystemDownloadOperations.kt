@@ -13,6 +13,9 @@ import android.widget.Toast
 import com.search.browser.downloads.DownloadFileSupport
 import com.search.browser.downloads.DownloadUrlPolicy
 
+// onDownloadUpdated can report completion more than once for the same file.
+private val publishingPaths: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
 internal fun MainActivity.enqueueSystemDownload(
     url: String,
     suggestedName: String,
@@ -39,6 +42,12 @@ internal fun MainActivity.enqueueSystemDownload(
         }
         request.addRequestHeader("User-Agent", WebSettings.getDefaultUserAgent(this))
         manager.enqueue(request)
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                Toast.makeText(this, "Downloading $name", Toast.LENGTH_SHORT).show()
+                refreshDownloadsButton()
+            }
+        }
     }.onFailure { error ->
         Log.e(TAG, "SYSTEM_DOWNLOAD_ENQUEUE_ERROR", error)
         runOnUiThread {
@@ -58,6 +67,7 @@ internal fun MainActivity.publishEngineDownload(item: CefriumBrowser.DownloadIte
     if (!item.isComplete) return
     val source = File(item.getFullPath())
     if (!source.isFile) return
+    if (!publishingPaths.add(source.path)) return
 
     val appContext = applicationContext
     Thread({
@@ -85,11 +95,19 @@ internal fun MainActivity.publishEngineDownload(item: CefriumBrowser.DownloadIte
 
             val ready = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
             appContext.contentResolver.update(destination, ready, null, null)
+            appContext.rememberEngineDownload(
+                destination, name, source.length(),
+                DownloadFileSupport.mimeTypeFor(name, item.getMimeType())
+            )
             source.delete()
+            runOnUiThread { Toast.makeText(appContext, "Saved to Downloads: $name", Toast.LENGTH_SHORT).show() }
             Log.i(TAG, "ENGINE_DOWNLOAD_PUBLISHED name=$name")
         } catch (error: Exception) {
             destination?.let { runCatching { appContext.contentResolver.delete(it, null, null) } }
             Log.e(TAG, "ENGINE_DOWNLOAD_PUBLISH_ERROR", error)
+            runOnUiThread { Toast.makeText(appContext, "Could not save the download", Toast.LENGTH_LONG).show() }
+        } finally {
+            publishingPaths.remove(source.path)
         }
     }, "browser-download-publish").start()
 }

@@ -16,9 +16,9 @@ The dark browser UI, concise tab labels (up to eight live tabs), address bar, Te
 
 ## Downloads
 
-All supported HTTP(S) downloads are handed directly to Android's system `DownloadManager`. Android owns the transfer, notification, retry behavior, and destination in the public Downloads folder. The browser does not maintain a download history, progress screen, custom download buttons, staging files, or a background download service.
+HTTP(S) downloads are handed to Android's system `DownloadManager`. The toolbar button shows overall progress and opens a Downloads screen with per-file percentage, size, speed, open, cancel, delete, and download-from-link actions.
 
-Downloads initiated from incognito tabs are rejected rather than exported to shared storage. `blob:` and `data:` downloads are not supported because Android `DownloadManager` requires an HTTP(S) request URL.
+Downloads initiated from incognito tabs are rejected rather than exported to shared storage. `blob:`, `data:`, and POST downloads are saved by Chromium, published to Downloads, and listed once complete.
 
 ## Telegram links
 

@@ -49,6 +49,8 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var rendererErrorPanel: FrameLayout
     internal lateinit var desktopSiteButton: TextView
     internal lateinit var windowsButton: TextView
+    internal var downloadsButton: TextView? = null
+    internal val downloadsButtonTick = Runnable { refreshDownloadsButton() }
 
     internal val browserWindows = mutableListOf<BrowserWindow>()
     internal var activeWindowId = -1
@@ -190,6 +192,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        downloadsButton?.removeCallbacks(downloadsButtonTick)
         exitPageFullscreen()
         browserWindows.forEach { window ->
             window.browser.setFocus(false)
@@ -213,6 +216,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         maybeRequestDefaultBrowserOnLaunch()
+        refreshDownloadsButton()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
