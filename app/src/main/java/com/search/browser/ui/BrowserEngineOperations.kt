@@ -412,15 +412,11 @@ internal fun MainActivity.attachBrowser(
                 when {
                     item.isComplete -> publishEngineDownload(item)
                     item.isInterrupted -> {
-                        Log.e(
-                            TAG,
-                            "ENGINE_DOWNLOAD_INTERRUPTED id=${item.getId()} received=${item.getReceivedBytes()} total=${item.getTotalBytes()}"
-                        )
                         if (!isFinishing && !isDestroyed) {
                             Toast.makeText(
                                 this@attachBrowser,
-                                "Download failed. Check the connection or available storage and retry.",
-                                Toast.LENGTH_LONG
+                                "تعذر التحميل",
+                                Toast.LENGTH_SHORT
                             ).show()
                         }
                     }
