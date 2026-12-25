@@ -28,7 +28,7 @@ jobs:
           run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}")"
           test "$(jq -r '.status' <<<"$run_json")" = "completed"
           test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
-          test "$(jq -r '.head_branch' <<<"$run_json")" = "main"
+          test "$(jq -r '.head_branch' <<<"$run_json")" = "$GITHUB_REF_NAME"
           test "$(jq -r '.path' <<<"$run_json")" = ".github/workflows/release-arm64.yml"
           echo "source_sha=$(jq -r '.head_sha' <<<"$run_json")" >> "$GITHUB_OUTPUT"
 
@@ -69,6 +69,6 @@ jobs:
             gh release create "$tag" "$apk" release/SHA256SUMS.txt \
               --repo "$GITHUB_REPOSITORY" \
               --title "Browser v1.0.34 — ARM64 Release" \
-              --notes "Persistent release-signed ARM64 build. Includes the Android desktop-site User-Agent and viewport behavior update. APK signature and ARM64 ABI were validated by the source build workflow." \
+              --notes "Persistent release-signed ARM64 build. Includes the browser download request-context fix. APK signature and ARM64 ABI are validated by the source build workflow." \
               --target "$SOURCE_SHA"
           fi
