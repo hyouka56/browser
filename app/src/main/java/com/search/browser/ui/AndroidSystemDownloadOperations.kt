@@ -20,7 +20,9 @@ internal fun MainActivity.enqueueSystemDownload(
     url: String,
     suggestedName: String,
     mimeType: String,
-    cookieHeader: String?
+    cookieHeader: String?,
+    userAgent: String? = null,
+    referer: String? = null
 ) {
     runCatching {
         require(DownloadUrlPolicy.usesAndroidDownloadManager(url)) { "Unsupported download URL" }
@@ -40,7 +42,12 @@ internal fun MainActivity.enqueueSystemDownload(
         cookieHeader?.takeIf { it.isNotBlank() }?.let {
             request.addRequestHeader("Cookie", it)
         }
-        request.addRequestHeader("User-Agent", WebSettings.getDefaultUserAgent(this))
+        // Download hosts often reject a request whose identity differs from the page that started it.
+        request.addRequestHeader(
+            "User-Agent",
+            userAgent ?: WebSettings.getDefaultUserAgent(this).replace("; wv", "").replace("Version/4.0 ", "")
+        )
+        referer?.let { request.addRequestHeader("Referer", it) }
         manager.enqueue(request)
         runOnUiThread {
             if (!isFinishing && !isDestroyed) {

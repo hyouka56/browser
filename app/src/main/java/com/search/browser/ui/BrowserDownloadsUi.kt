@@ -28,7 +28,8 @@ internal data class DownloadEntry(
     val downloaded: Long,
     val total: Long,
     val uri: String? = null,
-    val mimeType: String? = null
+    val mimeType: String? = null,
+    val reason: Int = 0
 ) {
     val key: String get() = id?.toString() ?: uri.orEmpty()
     val active: Boolean
@@ -63,7 +64,8 @@ private fun MainActivity.queryDownloads(): List<DownloadEntry> {
                     name = cursor.getString(column(DownloadManager.COLUMN_TITLE)).orEmpty(),
                     status = cursor.getInt(column(DownloadManager.COLUMN_STATUS)),
                     downloaded = cursor.getLong(column(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
-                    total = cursor.getLong(column(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    total = cursor.getLong(column(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),
+                    reason = cursor.getInt(column(DownloadManager.COLUMN_REASON))
                 )
             }
         }
@@ -125,7 +127,8 @@ internal fun MainActivity.showDownloadsDialog() {
         }
         return when (entry.status) {
             DownloadManager.STATUS_SUCCESSFUL -> "Completed · ${formatBytes(entry.total)}"
-            DownloadManager.STATUS_FAILED -> "Failed"
+            DownloadManager.STATUS_FAILED ->
+                if (entry.reason in 100..599) "Failed · HTTP ${entry.reason}" else "Failed · code ${entry.reason}"
             DownloadManager.STATUS_PAUSED -> "Waiting · ${percent ?: 0}% · $size"
             DownloadManager.STATUS_PENDING -> "Starting…"
             else -> {

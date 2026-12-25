@@ -20,4 +20,12 @@ class DownloadFileSupportTest {
         assertEquals("application/pdf", DownloadFileSupport.mimeTypeFor("report.pdf", "application/octet-stream"))
         assertEquals("text/plain", DownloadFileSupport.mimeTypeFor("notes.txt", "application/octet-stream"))
     }
+
+    @Test
+    fun versionDotIsNotAnExtension() {
+        org.junit.Assert.assertEquals(
+            "game-v1.9-mod.apk",
+            DownloadFileSupport.normalizedName("game-v1.9-mod", "download", "application/vnd.android.package-archive")
+        )
+    }
 }

@@ -417,7 +417,16 @@ internal fun MainActivity.attachBrowser(
                     // Cefrium owns the page cookies; Android WebView's CookieManager is a separate store.
                     instance.getProfile().getCookieManager().getCookie(url) { cookieHeader ->
                         if (!isFinishing && !isDestroyed) {
-                            enqueueSystemDownload(url, suggestedName, mimeType, cookieHeader)
+                            val userAgent = if (window.desktopMode) {
+                                DESKTOP_USER_AGENT
+                            } else {
+                                window.mobileUserAgent
+                                    ?: browserWindows.firstNotNullOfOrNull { it.mobileUserAgent }
+                            }
+                            enqueueSystemDownload(
+                                url, suggestedName, mimeType, cookieHeader,
+                                userAgent, DownloadUrlPolicy.referer(window.url, url)
+                            )
                         }
                     }
                 }.onFailure { error ->

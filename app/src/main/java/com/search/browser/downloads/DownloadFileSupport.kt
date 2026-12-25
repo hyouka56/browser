@@ -12,14 +12,19 @@ internal object DownloadFileSupport {
         val candidate = when {
             suggested == null -> fromUrl
             fromUrl == null -> suggested
-            suggested.substringAfterLast('.', "").isNotBlank() -> suggested
-            else -> fromUrl
+            hasExtension(suggested) -> suggested
+            hasExtension(fromUrl) -> fromUrl
+            else -> suggested
         }
         val baseName = candidate ?: "download"
-        if (baseName.substringAfterLast('.', "").isNotBlank()) return baseName
+        if (hasExtension(baseName)) return baseName
         val extension = extensionForMimeType(mimeType)
         return if (extension == null) baseName else "$baseName.$extension"
     }
+
+    // "game-v1.9-mod" has a dot but no extension.
+    private fun hasExtension(name: String): Boolean =
+        name.substringAfterLast('.', "").let { it.length in 1..8 && it.all(Char::isLetterOrDigit) }
 
     fun mimeTypeFor(name: String, declaredMimeType: String?): String {
         if (name.endsWith(".apk", ignoreCase = true) || normalizeMimeType(declaredMimeType).equals(APK_MIME_TYPE, ignoreCase = true)) return APK_MIME_TYPE
