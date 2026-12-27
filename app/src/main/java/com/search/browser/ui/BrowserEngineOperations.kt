@@ -129,7 +129,7 @@ internal fun MainActivity.attachBrowser(
             Log.i(TAG, "AD_BLOCK_RUNTIME_PROBE_INSTALLED")
         }
 
-        applyAdBlock(window, initialUrl)
+        applyAdBlock(window)
         installRequestBlocker(instance)
         Log.i(TAG, "AD_BLOCK_CONFIG enabled=$adBlockingEnabled tvLite=${BuildConfig.TV_LITE}")
         browserSlot.addView(
@@ -146,7 +146,7 @@ internal fun MainActivity.attachBrowser(
                 request: CefriumNavigationRequest
             ): Boolean {
                 if (openTelegramLink(request.url)) return true
-                if (request.isForMainFrame && isAdBlockActive(window.url) &&
+                if (request.isForMainFrame && isAdBlockActive() &&
                     AdBlockRules.isAdUrl(request.url)
                 ) {
                     runOnUiThread {
@@ -389,7 +389,7 @@ internal fun MainActivity.attachBrowser(
                 userGesture: Boolean
             ): Boolean {
                 // Returning false makes Cefrium close the pop-up itself.
-                if (isAdBlockActive(window.url) && (!userGesture || AdBlockRules.isAdUrl(url))) {
+                if (isAdBlockActive() && (!userGesture || AdBlockRules.isAdUrl(url))) {
                     onPopupBlocked()
                     return false
                 }

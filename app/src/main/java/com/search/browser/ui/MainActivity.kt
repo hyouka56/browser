@@ -70,9 +70,6 @@ class MainActivity : AppCompatActivity() {
     internal var testCrashTriggered = false
     internal val preferences by lazy { getSharedPreferences(PREFERENCES, MODE_PRIVATE) }
     @Volatile internal var adBlockingEnabled = true
-    @Volatile internal var adAllowedSites: Set<String> = emptySet()
-    internal val adRequestsBlocked = java.util.concurrent.atomic.AtomicInteger()
-    internal var popupsBlocked = 0
     internal lateinit var pageProgress: android.widget.ProgressBar
     internal lateinit var reloadButton: TextView
     internal var lastBackPressedAt = 0L
@@ -132,7 +129,6 @@ class MainActivity : AppCompatActivity() {
         lastSuccessfulUrl = preferences.getString(KEY_LAST_URL, HOME_URL).orEmpty()
             .takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: HOME_URL
         lastRequestedUrl = lastSuccessfulUrl
-        adAllowedSites = preferences.getStringSet(KEY_AD_ALLOWED_SITES, emptySet()).orEmpty().toSet()
         buildLayout()
         installBackHandler()
 

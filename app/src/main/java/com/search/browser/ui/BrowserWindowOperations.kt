@@ -342,8 +342,7 @@ internal fun MainActivity.toggleAdBlocking() {
 
 internal fun MainActivity.updateShieldButton() {
         if (!isShieldButtonInitialized()) return
-        val pageUrl = browserWindows.firstOrNull { it.id == activeWindowId }?.url
-        shieldButton.alpha = if (isAdBlockActive(pageUrl)) 1f else 0.45f
+        shieldButton.alpha = if (adBlockingEnabled) 1f else 0.45f
         val blockedCount = if (isBrowserInitialized()) browser.getBlockedCount() else 0
         shieldButton.contentDescription = if (adBlockingEnabled) {
             "Ad blocker on, $blockedCount requests blocked"

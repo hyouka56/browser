@@ -69,6 +69,6 @@ jobs:
             gh release create "$tag" "$apk" release/SHA256SUMS.txt \
               --repo "$GITHUB_REPOSITORY" \
               --title "Browser v1.0.36 — ARM64 Release" \
-              --notes "Persistent release-signed ARM64 build. Adds the Downloads screen with progress percentage. APK signature and ARM64 ABI were validated by the source build workflow." \
+              --notes "Persistent release-signed ARM64 build. Fixes back navigation and pop-up closing, stronger ad blocking, page loading bar, tab restore. APK signature and ARM64 ABI were validated by the source build workflow." \
               --target "$SOURCE_SHA"
           fi

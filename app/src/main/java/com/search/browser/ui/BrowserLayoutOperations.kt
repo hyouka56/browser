@@ -153,8 +153,8 @@ internal fun MainActivity.buildBottomBar(): View {
         ))
         bar.addView(searchShell, LinearLayout.LayoutParams(0, dp(54), 1f))
 
-        shieldButton = createIconButton(R.drawable.ic_shield, "Ad blocker") {
-            showAdBlockDialog()
+        shieldButton = createIconButton(R.drawable.ic_shield, "Toggle ad blocker") {
+            toggleAdBlocking()
         }
         if (BuildConfig.TV_LITE) shieldButton.visibility = View.GONE
         bar.addView(shieldButton, LinearLayout.LayoutParams(dp(44), dp(54)).apply {
