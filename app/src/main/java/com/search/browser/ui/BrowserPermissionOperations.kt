@@ -3,7 +3,9 @@ package com.search.browser.ui
 import android.Manifest
 import android.os.Build
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.util.Log
+import android.widget.Toast
 import android.view.View
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
@@ -119,19 +121,28 @@ internal fun MainActivity.setPageFullscreen(fullscreen: Boolean) {
 
 internal fun MainActivity.installBackHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                when {
-                    pageFullscreen -> {
-                        exitPageFullscreen()
-                    }
-                    isBrowserInitialized() && browser.canGoBack() -> browser.goBack()
-                    browserWindows.size > 1 -> closeWindow(activeWindowId)
-                    else -> {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                        isEnabled = true
-                    }
-                }
-            }
+            override fun handleOnBackPressed() = handleBack()
         })
+    }
+
+internal fun MainActivity.handleBack() {
+        if (pageFullscreen) {
+            exitPageFullscreen()
+            return
+        }
+        val window = browserWindows.firstOrNull { it.id == activeWindowId }
+        when {
+            isBrowserInitialized() && browser.canGoBack() -> browser.goBack()
+            // Chromium's canGoBack() skips some redirect entries; the raw history still has them.
+            isBrowserInitialized() && browser.canGoBackOrForward(-1) -> browser.goBackOrForward(-1)
+            window != null && browserWindows.size > 1 -> closeWindow(window.id)
+            SystemClock.elapsedRealtime() - lastBackPressedAt < 2000L -> {
+                // Keep the activity and its tabs alive instead of destroying them.
+                moveTaskToBack(true)
+            }
+            else -> {
+                lastBackPressedAt = SystemClock.elapsedRealtime()
+                Toast.makeText(this, "Press back again to leave", Toast.LENGTH_SHORT).show()
+            }
+        }
     }

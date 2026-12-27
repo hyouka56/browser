@@ -159,7 +159,11 @@ internal fun MainActivity.showDownloadsDialog() {
                     setPadding(0, dp(10), 0, dp(2))
                 }
                 val info = textView("", 12f, COLOR_TEXT_SECONDARY)
-                val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+                val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    progressTintList = android.content.res.ColorStateList.valueOf(COLOR_ACCENT)
+                    indeterminateTintList = android.content.res.ColorStateList.valueOf(COLOR_ACCENT)
+                    scaleY = 1.8f
+                }
                 val actions = LinearLayout(this)
                 fun action(label: String, onClick: () -> Unit) {
                     actions.addView(textView(label, 12f, COLOR_ACCENT, bold = true).apply {

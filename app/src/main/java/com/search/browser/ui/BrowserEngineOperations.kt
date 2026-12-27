@@ -1,6 +1,7 @@
 package com.search.browser.ui
 
 import com.search.browser.BuildConfig
+import com.search.browser.adblock.AdBlockRules
 import com.search.browser.downloads.DownloadUrlPolicy
 import android.graphics.Color
 import android.os.Bundle
@@ -23,7 +24,8 @@ internal fun MainActivity.attachBrowser(
         existingBrowser: CefriumBrowser? = null,
         loadInitialUrl: Boolean = true,
         previousBrowserAlreadyClosed: Boolean = false,
-        desktopMode: Boolean? = null
+        desktopMode: Boolean? = null,
+        openerId: Int? = null
     ) {
         val previousWindow = browserWindows.firstOrNull { it.id == activeWindowId }
         if (!previousBrowserAlreadyClosed && previousWindow != null && previousWindow.browser !== existingBrowser) {
@@ -48,9 +50,13 @@ internal fun MainActivity.attachBrowser(
             it.title = "New tab"
             it.url = displayUrl
             it.desktopMode = initialDesktopMode
+            it.cosmeticScript = null
+            it.pendingUrl = null
+            it.loading = false
         } ?: MainActivity.BrowserWindow(
             windowId, instance, "New tab", displayUrl, incognito, initialDesktopMode
         ).also {
+            it.openerId = openerId
             browserWindows.add(it)
         }
         activeWindowId = windowId
@@ -123,7 +129,8 @@ internal fun MainActivity.attachBrowser(
             Log.i(TAG, "AD_BLOCK_RUNTIME_PROBE_INSTALLED")
         }
 
-        if (!BuildConfig.TV_LITE) instance.setAdBlockEnabled(adBlockingEnabled)
+        applyAdBlock(window, initialUrl)
+        installRequestBlocker(instance)
         Log.i(TAG, "AD_BLOCK_CONFIG enabled=$adBlockingEnabled tvLite=${BuildConfig.TV_LITE}")
         browserSlot.addView(
             instance.getSurfaceContainer(),
@@ -137,9 +144,39 @@ internal fun MainActivity.attachBrowser(
             override fun onBeforeNavigate(
                 browser: CefriumBrowser,
                 request: CefriumNavigationRequest
-            ): Boolean = openTelegramLink(request.url)
+            ): Boolean {
+                if (openTelegramLink(request.url)) return true
+                if (request.isForMainFrame && isAdBlockActive(window.url) &&
+                    AdBlockRules.isAdUrl(request.url)
+                ) {
+                    runOnUiThread {
+                        onPopupBlocked()
+                        // Drop a pop-up tab that never showed anything but the ad.
+                        if (window.openerId != null && !window.browser.canGoBack()) {
+                            browserSlot.post { closeWindow(window.id) }
+                        }
+                    }
+                    return true
+                }
+                return false
+            }
+
+            override fun onLoadStart(browser: CefriumBrowser, url: String) {
+                runOnUiThread {
+                    window.progress = 0
+                    if (activeWindowId == windowId) updateLoadingUi()
+                }
+            }
+
+            override fun onProgressChanged(browser: CefriumBrowser, percent: Int) {
+                runOnUiThread {
+                    window.progress = percent
+                    if (activeWindowId == windowId) updateLoadingUi()
+                }
+            }
 
             override fun onUrlChanged(browser: CefriumBrowser, url: String) {
+                if (window.pendingUrl != null) return
                 // Cefrium first reports about:blank while it replaces the initial page with loadHtml's data: document.
                 // Keep the imported-file marker and display URL through both callbacks.
                 val isLocalHtmlNavigation = window.localHtmlDisplayName != null &&
@@ -147,6 +184,13 @@ internal fun MainActivity.attachBrowser(
                 if (!isLocalHtmlNavigation) {
                     window.localHtmlDisplayName = null
                     window.url = url
+                    runOnUiThread {
+                        if (window in browserWindows) {
+                            applyAdBlock(window)
+                            if (activeWindowId == windowId) updateShieldButton()
+                            saveTabSession()
+                        }
+                    }
                 }
                 if (activeWindowId == windowId) {
                     lastRequestedUrl = if (isLocalHtmlNavigation) window.url else url
@@ -172,7 +216,11 @@ internal fun MainActivity.attachBrowser(
                     TAG,
                     "PAGE_LOAD_STATE loading=$isLoading canGoBack=$canGoBack canGoForward=$canGoForward"
                 )
-                if (!isLoading) {
+                runOnUiThread {
+                    window.loading = isLoading && window.pendingUrl == null
+                    if (activeWindowId == windowId) updateLoadingUi()
+                }
+                if (!isLoading && window.pendingUrl == null) {
                     val isActiveWindow = activeWindowId == windowId
                     if (isActiveWindow) {
                         updateShieldButton()
@@ -305,6 +353,8 @@ internal fun MainActivity.attachBrowser(
                 status: CefriumRendererTerminationStatus,
                 errorCode: Int
             ) {
+                // A background tab reloads the next time it is opened.
+                if (activeWindowId != windowId) window.pendingUrl = window.url.takeIf { isSupportedWebUrl(it) }
                 handleRendererTermination(browser, status, errorCode)
             }
         })
@@ -338,10 +388,14 @@ internal fun MainActivity.attachBrowser(
                 url: String,
                 userGesture: Boolean
             ): Boolean {
+                // Returning false makes Cefrium close the pop-up itself.
+                if (isAdBlockActive(window.url) && (!userGesture || AdBlockRules.isAdUrl(url))) {
+                    onPopupBlocked()
+                    return false
+                }
                 if (browserWindows.size >= MAX_BROWSER_WINDOWS) {
-                    popup.close()
                     Toast.makeText(this@attachBrowser, "Close a tab before opening another", Toast.LENGTH_SHORT).show()
-                    return true
+                    return false
                 }
                 val popupUrl = popup.getUrl().orEmpty().ifBlank { url }
                 attachBrowser(
@@ -349,7 +403,8 @@ internal fun MainActivity.attachBrowser(
                     incognito = window.incognito,
                     existingBrowser = popup,
                     loadInitialUrl = false,
-                    desktopMode = window.desktopMode
+                    desktopMode = window.desktopMode,
+                    openerId = windowId
                 )
                 Log.i(TAG, "POPUP_TAB_OPENED parent=$windowId userGesture=$userGesture incognito=${window.incognito}")
                 return true
@@ -357,7 +412,8 @@ internal fun MainActivity.attachBrowser(
 
             override fun onCloseWindow(browser: CefriumBrowser, popup: CefriumBrowser) {
                 val popupWindow = browserWindows.firstOrNull { it.browser === popup } ?: return
-                closeWindow(popupWindow.id, closeBrowser = false)
+                // Leave the engine callback before touching the tab's views.
+                browserSlot.post { closeWindow(popupWindow.id) }
                 Log.i(TAG, "POPUP_TAB_CLOSED window=${popupWindow.id}")
             }
 

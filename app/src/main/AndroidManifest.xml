@@ -26,7 +26,7 @@
         android:usesCleartextTraffic="false">
         <activity
             android:name=".ui.MainActivity"
-            android:configChanges="keyboard|keyboardHidden|orientation|screenSize"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

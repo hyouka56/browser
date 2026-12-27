@@ -11,6 +11,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
@@ -51,6 +52,16 @@ internal fun MainActivity.buildLayout() {
         content.addView(browserSlot, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+
+        pageProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
+            progressTintList = ColorStateList.valueOf(COLOR_ACCENT)
+            progressBackgroundTintList = ColorStateList.valueOf(COLOR_SURFACE)
+        }
+        content.addView(pageProgress, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, dp(4), Gravity.BOTTOM
         ))
 
         rendererErrorPanel = FrameLayout(this).apply {
@@ -112,7 +123,7 @@ internal fun MainActivity.buildBottomBar(): View {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_URI
             background = null
-            setPadding(dp(15), 0, dp(12), 0)
+            setPadding(dp(15), 0, dp(40), 0)
             setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0)
             compoundDrawablePadding = dp(10)
             compoundDrawableTintList = ColorStateList.valueOf(COLOR_TEXT_SECONDARY)
@@ -131,10 +142,19 @@ internal fun MainActivity.buildBottomBar(): View {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
+        reloadButton = textView("↻", 18f, COLOR_TEXT_SECONDARY).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Reload page"
+            isFocusable = true
+            setOnClickListener { reloadOrStop() }
+        }
+        searchShell.addView(reloadButton, FrameLayout.LayoutParams(
+            dp(40), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END
+        ))
         bar.addView(searchShell, LinearLayout.LayoutParams(0, dp(54), 1f))
 
-        shieldButton = createIconButton(R.drawable.ic_shield, "Toggle ad blocker") {
-            toggleAdBlocking()
+        shieldButton = createIconButton(R.drawable.ic_shield, "Ad blocker") {
+            showAdBlockDialog()
         }
         if (BuildConfig.TV_LITE) shieldButton.visibility = View.GONE
         bar.addView(shieldButton, LinearLayout.LayoutParams(dp(44), dp(54)).apply {

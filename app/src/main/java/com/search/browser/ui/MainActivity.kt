@@ -37,7 +37,12 @@ class MainActivity : AppCompatActivity() {
         val incognito: Boolean,
         var desktopMode: Boolean = false,
         var localHtmlDisplayName: String? = null,
-        var mobileUserAgent: String? = null
+        var mobileUserAgent: String? = null,
+        var openerId: Int? = null,
+        var pendingUrl: String? = null,
+        var loading: Boolean = false,
+        var progress: Int = 0,
+        var cosmeticScript: CefriumBrowser.ScriptHandler? = null
     )
 
     internal lateinit var browser: CefriumBrowser
@@ -64,7 +69,14 @@ class MainActivity : AppCompatActivity() {
     internal var testCrashRenderer = false
     internal var testCrashTriggered = false
     internal val preferences by lazy { getSharedPreferences(PREFERENCES, MODE_PRIVATE) }
-    internal var adBlockingEnabled = true
+    @Volatile internal var adBlockingEnabled = true
+    @Volatile internal var adAllowedSites: Set<String> = emptySet()
+    internal val adRequestsBlocked = java.util.concurrent.atomic.AtomicInteger()
+    internal var popupsBlocked = 0
+    internal lateinit var pageProgress: android.widget.ProgressBar
+    internal lateinit var reloadButton: TextView
+    internal var lastBackPressedAt = 0L
+    internal var tabSessionReady = false
     internal var adBlockTestWindowCreated = false
     internal var pageFullscreen = false
     internal var pendingWebPermission: PendingWebPermission? = null
@@ -91,6 +103,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    internal fun isLoadingUiInitialized(): Boolean = this::pageProgress.isInitialized && this::reloadButton.isInitialized
     internal fun isBrowserInitialized(): Boolean = this::browser.isInitialized
     internal fun isWindowsButtonInitialized(): Boolean = this::windowsButton.isInitialized
     internal fun isDesktopSiteButtonInitialized(): Boolean = this::desktopSiteButton.isInitialized
@@ -119,6 +132,7 @@ class MainActivity : AppCompatActivity() {
         lastSuccessfulUrl = preferences.getString(KEY_LAST_URL, HOME_URL).orEmpty()
             .takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: HOME_URL
         lastRequestedUrl = lastSuccessfulUrl
+        adAllowedSites = preferences.getStringSet(KEY_AD_ALLOWED_SITES, emptySet()).orEmpty().toSet()
         buildLayout()
         installBackHandler()
 
@@ -149,10 +163,18 @@ class MainActivity : AppCompatActivity() {
         if (incomingHtmlUri != null && incomingHtmlFile == null) {
             Toast.makeText(this, "Unable to open this HTML file", Toast.LENGTH_LONG).show()
         }
-        attachBrowser(
-            startUrl,
-            savedInstanceState?.getBundle(KEY_BROWSER_STATE)
-        )
+        val (savedTabs, savedActive) = savedTabSession()
+        val external = testUrl != null || incomingUrl != null || localHtmlFile != null
+        if (testUrl == null && savedTabs.isNotEmpty()) {
+            // Keep one slot free for a link or file opened from another app.
+            val tabs = if (external) savedTabs.take(MAX_BROWSER_WINDOWS - 1) else savedTabs
+            restoreTabs(tabs, savedActive, savedInstanceState?.getBundle(KEY_BROWSER_STATE).takeUnless { external })
+            if (external) attachBrowser(startUrl)
+        } else {
+            attachBrowser(startUrl, savedInstanceState?.getBundle(KEY_BROWSER_STATE))
+        }
+        tabSessionReady = true
+        saveTabSession()
         localHtmlFile?.let(this::loadHtmlDocumentFile)
 
         Log.i(
@@ -192,6 +214,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        saveTabSession()
         downloadsButton?.removeCallbacks(downloadsButtonTick)
         exitPageFullscreen()
         browserWindows.forEach { window ->

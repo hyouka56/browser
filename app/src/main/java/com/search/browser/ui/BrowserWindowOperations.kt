@@ -80,6 +80,9 @@ internal fun MainActivity.switchWindow(windowId: Int) {
         updateWindowsButton()
         updateShieldButton()
         updateDesktopSiteButton()
+        updateLoadingUi()
+        loadPendingUrl()
+        saveTabSession()
     }
 
 internal fun MainActivity.closeWindow(windowId: Int, closeBrowser: Boolean = true) {
@@ -87,7 +90,11 @@ internal fun MainActivity.closeWindow(windowId: Int, closeBrowser: Boolean = tru
         val wasActive = target.id == activeWindowId
         if (wasActive) exitPageFullscreen()
         if (wasActive) {
-            val replacement = browserWindows.firstOrNull { it.id != target.id }
+            // Return to the page that opened this one, otherwise to the previous tab.
+            val index = browserWindows.indexOf(target)
+            val replacement = browserWindows.firstOrNull { it.id == target.openerId }
+                ?: browserWindows.getOrNull(index - 1)
+                ?: browserWindows.getOrNull(index + 1)
             if (replacement != null) {
                 switchWindow(replacement.id)
             } else {
@@ -97,12 +104,19 @@ internal fun MainActivity.closeWindow(windowId: Int, closeBrowser: Boolean = tru
         }
         browserWindows.removeAll { it.id == target.id }
         if (closeBrowser) {
-            runCatching { target.browser.close() }
-                .onFailure { Log.w(TAG, "Unable to close browser window id=${target.id}", it) }
+            // Destroy on the next loop turn: closing a surface inside an engine or dialog
+            // callback can take the whole process down.
+            runCatching { target.browser.setPageVisible(false) }
+            browserSlot.post {
+                runCatching { target.browser.close() }
+                    .onFailure { Log.w(TAG, "Unable to close browser window id=${target.id}", it) }
+            }
         }
 
         if (browserWindows.isEmpty()) attachBrowser(HOME_URL)
         updateWindowsButton()
+        updateLoadingUi()
+        saveTabSession()
     }
 
 internal fun MainActivity.navigateFromAddressBar() {
@@ -320,10 +334,7 @@ internal fun MainActivity.toggleAdBlocking() {
         adBlockingEnabled = !adBlockingEnabled
         preferences.edit().putBoolean(KEY_AD_BLOCK, adBlockingEnabled).apply()
         browserWindows.toList().forEach { target ->
-            runCatching {
-                target.browser.setAdBlockEnabled(adBlockingEnabled)
-                Log.i(TAG, "AD_BLOCK_WINDOW_TOGGLED window=${target.id} enabled=$adBlockingEnabled")
-            }.onFailure { Log.w(TAG, "Unable to update ad blocking for window=${target.id}", it) }
+            applyAdBlock(target)
         }
         Log.i(TAG, "AD_BLOCK_TOGGLED enabled=$adBlockingEnabled windows=${browserWindows.size}")
         updateShieldButton()
@@ -331,7 +342,8 @@ internal fun MainActivity.toggleAdBlocking() {
 
 internal fun MainActivity.updateShieldButton() {
         if (!isShieldButtonInitialized()) return
-        shieldButton.alpha = if (adBlockingEnabled) 1f else 0.45f
+        val pageUrl = browserWindows.firstOrNull { it.id == activeWindowId }?.url
+        shieldButton.alpha = if (isAdBlockActive(pageUrl)) 1f else 0.45f
         val blockedCount = if (isBrowserInitialized()) browser.getBlockedCount() else 0
         shieldButton.contentDescription = if (adBlockingEnabled) {
             "Ad blocker on, $blockedCount requests blocked"
